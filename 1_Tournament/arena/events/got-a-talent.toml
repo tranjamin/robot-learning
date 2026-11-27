@@ -1,0 +1,54 @@
+id           = "got-a-talent"
+order        = 15
+title        = "MicroDuck Got a Talent"
+category     = "showcase"
+kind         = "perpetual"
+rig          = "legs"
+time_limit_s = 20.0
+metric       = "votes"
+seeds        = [1]
+
+# A performance, not a race: an open floor, no walls, no line. Each entry's
+# timeline.json (arena/timeline.py) says what to command and when; the event
+# plays it once, for at most time_limit_s. Voters judge the performance.
+#
+# The floor is size_m: 2.6 m deep along x (towards the audience) by 3.8 m wide
+# along y, the stage the pages draw. One entry puts a troupe of up to max_ducks
+# ducks on it: 8, the owner's cap of 2026-10-14, this floor being too small for more.
+[course]
+kind      = "stage"
+size_m    = [2.6, 3.8]
+max_ducks = 8
+
+# What an entry without a timeline plays for the whole 20 s: standing still.
+[command]
+vel  = [0.0, 0.0, 0.0]
+head = [0.0, 0.0, 0.0, 0.0]
+body = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+[start]
+keyframe = "STAND"
+settle_s = 0.5
+
+[start.perturbation]
+joint_rad = 0.01
+yaw_deg   = 2.0
+
+# On a stage this does not end the run: a fall is part of the performance. It is
+# what `arena score` calls a fall in its summary (arena/stage.py).
+[termination]
+fall_gravity_z = -0.5
+fall_hold_s    = 0.3
+
+# The whole performance on tape, under the stage's own cameras (the viewer's,
+# for a stage). No start horn: nothing starts and nothing is raced; the crowd
+# answers the end.
+[clip]
+tape_max_s = 20.0
+sounds     = ["crowd", "verdict"]
+
+[vote]
+ballot_min  = 2
+ballot_max  = 4
+window_days = 7
+per_day     = 20

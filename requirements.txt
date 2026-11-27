@@ -1,0 +1,14 @@
+# Exact versions: the referee uses these, and different versions can change the physics.
+# torch is installed by the Dockerfile (CPU build 2.14.1).
+mujoco==3.17.0
+onnxruntime==1.23.2
+onnx==1.23.2
+onnxscript==0.7.2
+numpy==2.2.6
+gymnasium==1.4.0
+matplotlib==3.10.9
+imageio==2.38.0
+imageio-ffmpeg==0.8.1
+tyro==0.9.2
+tensorboard==2.18.0
+pypdf==5.1.0

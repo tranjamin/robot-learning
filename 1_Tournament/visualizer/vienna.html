@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#f3eedf"><title>TU Wien Marathon · MicroDuck Arena</title><link rel="stylesheet" href="/vienna.css?v=20261119c">  <script type="module" crossorigin src="/assets/vienna-b20zAPp6.js?v=20261119c"></script>
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="/assets/OrbitControls-eREzbyIA.js">
+</head>
+<body>
+<header><a class="brand" href="/vienna.html"><span class="brand-symbol">µ<span>↗</span></span><span>MICRODUCK<span class="brand-sub">VIENNA EDITION</span></span></a><span class="header-note">A little duck. A grand tour.</span><label class="run-picker" id="run-picker" hidden>Race <select id="run-select" aria-label="Choose a recorded race"></select></label><a class="outline-link" href="/">Arena home <span>↗</span></a></header>
+<main>
+<section class="intro"><div><div class="eyebrow"><span></span> TU WIEN / KARLSPLATZ / 01</div><h1>Small steps.<br><span>Vienna-sized ambition.</span></h1></div><p>Four ducks. One shared physics world.<br>One start line. Two climbs. Two descents.<br>Physical contact, with time penalties.</p></section>
+<section class="arena-shell" aria-label="Interactive Vienna race arena">
+<div class="scene-wrap"><canvas id="scene" aria-label="3D polygon racecourse in an open Viennese plaza"></canvas><div class="scene-title"><span class="pill">OPEN AIR CIRCUIT</span><h2>Vienna Marathon<span>20 M / 9 TURNS</span></h2><p>Inspired by the outline of Vienna’s First District</p></div><div class="scene-status"><i></i><span id="state">LOADING VIENNA</span></div><div class="view-tools"><button id="overview" class="selected" title="See the entire course">↗ <span>Overview</span></button><button id="follow" title="Follow the duck">◎ <span>Follow selected</span></button></div><div class="scene-caption"><span>KARLSPLATZ · WIEN, ÖSTERREICH</span><span>Drag to orbit · Scroll to zoom</span></div><div id="error" role="alert" hidden></div></div>
+<aside><div class="race-number">4 POLICY ROLLOUTS <span>SHARED PHYSICS</span></div><h3>TU Wien<br>Marathon<span>20M</span></h3><div class="rollout-controls"><label hidden>Rollout <select id="rollout-mode"><option value="race">Race</option></select></label><label>Camera target <select id="duck-focus"><option value="0">Duck 1 · classic</option><option value="1">Duck 2 · blue</option><option value="2">Duck 3 · purple</option><option value="3">Duck 4 · charcoal</option></select></label><label class="hull-toggle"><input type="checkbox" id="show-hulls"> Show physical collision shapes</label></div><div id="duck-rows" class="duck-rows"></div><div id="contact-readout" aria-live="polite">Solid city · duck-to-duck collisions enabled</div><div class="specs"><div><strong>20.00<span> m</span></strong><small>ONE COMPLETE LAP</small></div><div><strong>09</strong><small>POLYGON CORNERS</small></div><div><strong>2.40<span> m</span></strong><small>TRACK WIDTH</small></div><div><strong>00</strong><small>SPECTATORS</small></div></div><div class="route-head"><span>YOUR ROUTE</span><span>START / FINISH AT TU</span></div><svg id="minimap" viewBox="0 0 260 162" role="img" aria-label="Nine-corner circuit map"></svg><svg id="elevation-profile" viewBox="0 0 260 74" aria-label="Course elevation profile with climbs and descents"></svg><div class="checkpoint"><span id="checkpoint-number">01</span><div><small>PASSING THROUGH</small><strong id="checkpoint-name">TU Wien · Karlsplatz</strong></div></div><div class="progress"><div id="progress-bar"></div></div><input id="seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="Scrub policy rollout"><div class="distance"><span id="distance">0.00 / 20.00 m</span><span id="lap-time">00:00.0</span></div><button id="play" class="play" disabled><span id="play-label">Preparing the duck…</span><span id="play-icon">↗</span></button><div class="secondary-controls"><button id="reset">↺ Reset lap</button><label>Pace <select id="pace" aria-label="Preview playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label></div><p class="preview-note" id="policy-note">Untrained flat-gait baseline · hills require retraining.<br>Four physical ducks · same reference policy.</p></aside>
+</section>
+<section class="details"><div class="detail-lead"><span class="eyebrow">A POSTCARD YOU CAN RACE</span><h4>A little Ringstraße.<br>A lot of room to run.</h4></div><div><span class="detail-index">01 / THE LINE</span><p>A nine-corner polygon traces a playful version of the Innere Stadt boundary. Follow the cream racing line all the way back to TU Wien.</p></div><div><span class="detail-index">02 / THE PLACE</span><p>Your Stephansdom and Wiener Rathaus models, pitched city roofs, linden trees and Austrian kerbs. An open plaza, with the benches left empty.</p></div><div><span class="detail-index">03 / THE CHALLENGE</span><p>Four ducks start together across a 2.4 m road. Climb +6.9° and descend −9.0°. Contact stays physical: each impact and its impulse add a time penalty.</p></div></section>
+</main><footer><span>MICRODUCK ARENA <span class="footer-cross">×</span> TU WIEN RING RUN</span><span>A Vienna-inspired course for MicroDuck Arena</span></footer><script>
+(async () => {
+  const sel = document.getElementById("run-select");
+  let runs = [];
+  try { runs = (await (await fetch("/runs/index.json", {cache: "no-store"})).json()).runs || []; } catch (e) { return; }
+  if (!runs.length) return;
+  const current = new URLSearchParams(location.search).get("run");
+  if (!current) { location.replace("/vienna.html?run=" + encodeURIComponent(runs[0].id)); return; }
+  for (const r of runs) {
+    const o = document.createElement("option");
+    o.value = r.id; o.textContent = r.label; o.selected = r.id === current;
+    sel.appendChild(o);
+  }
+  sel.onchange = () => { location.search = "?run=" + encodeURIComponent(sel.value); };
+  document.getElementById("run-picker").hidden = false;
+})();
+</script>
+</body></html>

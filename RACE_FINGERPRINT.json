@@ -1,0 +1,10 @@
+{
+  "codebase_sha256": "d640876ed353ef296fed4cbc52f746b3531fa1ff0eb82635d48b8031bc0b88d9",
+  "files": 72,
+  "versions": {
+    "python": "3.10.22",
+    "mujoco": "3.17.0",
+    "onnxruntime": "1.23.2",
+    "numpy": "2.2.6"
+  }
+}

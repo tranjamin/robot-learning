@@ -1,0 +1,57 @@
+{
+  "name": "TU Wien Marathon Circuit",
+  "length_m": 20.0,
+  "width_m": 2.4,
+  "waypoints_m": [
+    [0.0, 0.0],
+    [2.4919449197, 0.0],
+    [2.6414616149, 4.3359841602],
+    [-2.9404950052, 4.3359841602],
+    [-3.22, 0.0],
+    [-1.78, 0.0],
+    [-1.33, 0.0],
+    [-0.89, 0.0],
+    [-0.44, 0.0]
+  ],
+  "checkpoint_names": [
+    "TU Wien · Karlsplatz",
+    "Schwarzenbergplatz",
+    "Stubenring",
+    "Donaukanal",
+    "Schottenring",
+    "Universitätsring",
+    "Rathausplatz",
+    "Burgring",
+    "Opernring"
+  ],
+  "inspiration": "An artistic polygon inspired by Vienna’s First District boundary; not a geographic map.",
+  "base_height_m": 0.025,
+  "elevations_m": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.072,
+    0.005,
+    0.075
+  ],
+  "distance_definition": "20 m along the 3D centreline, with flat staggered starts and two equal-grade straight hills",
+  "start_lateral_m": [
+    -0.78,
+    -0.26,
+    0.26,
+    0.78
+  ],
+  "race_distance_m": 13.5,
+  "lane_half_width_m": 0.26,
+  "penalties": {
+    "contact_seconds_per_event": 0.5,
+    "contact_seconds_per_ns": 0.1,
+    "offtrack_seconds_per_second": 1.0,
+    "lane_violation_seconds_per_second": 1.0,
+    "takedown_seconds_per_fall": 15.0,
+    "takedown_window_s": 4.0
+  }
+}
