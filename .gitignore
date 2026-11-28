@@ -4,3 +4,5 @@
 1_Tournament/scrimmage*
 1_Tournament/submission
 1_Tournament/*.mp4
+*.onnx
+runs/
