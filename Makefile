@@ -60,8 +60,14 @@ build:
 	docker build -t $(IMAGE) --build-arg GPU=$(GPU) .
 
 train:
-	@test -n "$(SCRIPT)" || (echo "usage: make train SCRIPT=code/train_low.py ARGS='--steps 2000000'" && exit 1)
+	@test -n "$(SCRIPT)" || (echo "usage: make train SCRIPT=code/<train_file>.py ARGS='...'" && exit 1)
 	$(DOCKER_RUN) python $(SCRIPT) $(ARGS)
+
+train_low:
+	make train SCRIPT=code/custom_low.py
+
+train_high:
+	make train SCRIPT=code/custom_high.py
 
 gpu_example_low:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
@@ -73,17 +79,22 @@ gpu_example_high:
 
 example_low:
 	$(DOCKER_RUN) python -W ignore cleanrl_ppo.py --env-id T1/LowStand-v0 --num-envs $(ENVS) --num-steps 256 \
-		--total-timesteps $(LOW_EXAMPLE_STEPS) --onnx-out low_stand.onnx
+		--total-timesteps $(LOW_EXAMPLE_STEPS) --onnx-out example_low.onnx
+	$(DOCKER_RUN) python -W ignore watch.py --env-id T1/LowStand-v0 --policy example_low.onnx --video example_low.mp4
 
 example_high:
 	$(DOCKER_RUN) python -W ignore cleanrl_ppo.py --env-id T1/HighForward-v0 --num-envs $(ENVS) --num-steps 64 \
-		--total-timesteps $(HIGH_EXAMPLE_STEPS) --onnx-out high_forward.onnx
+		--total-timesteps $(HIGH_EXAMPLE_STEPS) --onnx-out example_high.onnx
+	$(DOCKER_RUN) python -W ignore watch.py --env-id T1/HighForward-v0 --policy example_high.onnx --video example_high.mp4
+
+watch:
+	$(DOCKER_RUN) python -W ignore watch.py --env-id $(ENV_ID) --policy $(POLICY) --video $(OUT)
 
 watch_low:
-	$(DOCKER_RUN) python -W ignore watch.py --env-id T1/LowStand-v0 --policy low_stand.onnx --video low_stand.mp4
+	make watch ENV_ID="T1/CustomLowLevel-v0" POLICY="low.onnx" OUT="low.mp4"
 
 watch_high:
-	$(DOCKER_RUN) python -W ignore watch.py --env-id T1/HighForward-v0 --policy high_forward.onnx --video high_forward.mp4
+	make watch ENV_ID="T1/CustomHighLevel-v0" POLICY="high.onnx" OUT="high.mp4"
 
 tensorboard:
 	docker run --rm --init -e HOME=/tmp -u $(UID_GID) -p 6006:6006 -v "$(CURDIR):/workspace" -w /workspace/1_Tournament \

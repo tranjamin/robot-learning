@@ -20,8 +20,15 @@ from submission import load_onnx_policy
 SHOW = {   # observations printed per task: (index, name)
     "T1/LowStand-v0": [(3, "gravity_x"), (4, "gravity_y"), (5, "gravity_z"), (0, "gyro_x"), (1, "gyro_y")],
     "T1/HighForward-v0": [(0, "target/0.5"), (1, "fwd_speed/0.5"), (2, "upright_z")],
+    "T1/CustomHighLevel-v0": [(0, "placeholder")],
+    "T1/CustomLowLevel-v0": [(3, "gravity_x"), (4, "gravity_y"), (5, "gravity_z"), (0, "gyro_x"), (1, "gyro_y")],
 }
-SHOW_ACTIONS = {"T1/LowStand-v0": [2, 3, 4, 11, 12, 13], "T1/HighForward-v0": [0, 1, 2]}
+SHOW_ACTIONS = {
+    "T1/LowStand-v0": [2, 3, 4, 11, 12, 13], 
+    "T1/HighForward-v0": [0, 1, 2],
+    "T1/CustomHighLevel-v0": [0, 1, 2],
+    "T1/CustomLowLevel-v0": [],
+    }
 
 
 def main():
@@ -40,7 +47,7 @@ def main():
         policy = lambda o: np.zeros(act_dim, np.float32)
     else:
         policy = load_onnx_policy(args.policy, obs_dim, act_dim, 12.0)
-    low = args.env_id == "T1/LowStand-v0"
+    low = "low" in args.env_id.lower()
     every = args.every or (25 if low else 5)
     dt = 0.02 if low else 0.2
     obs_names, act_names = t1_envs.NAMES[args.env_id]
@@ -100,7 +107,8 @@ def main():
 
         imageio.mimsave(args.video, frames, fps=25)
         print(f"Saved {args.video} ({len(frames)} frames, real time)")
-
+    elif args.video:
+        print(f"Unable to save video: no frames detected")
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,10 @@
+{
+    "env_id": "T1/CustomHighLevel-v0",
+    "num_envs": 8,
+    "total_timesteps": 120000,
+    "onnx_out": "high.onnx",
+    "learning_rate": 3e-4,
+    "num_steps": 64,
+    "gamma": 0.99,    
+    "capture_video": true
+}

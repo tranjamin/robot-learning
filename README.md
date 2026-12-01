@@ -1,6 +1,6 @@
 # Setup
 
-1. You need docker and make installed (plus more maybe)
+1. You need Docker, CMake and Git installed
 2. Build the docker image: `make build`
 3. Then do whatever you want
 
@@ -33,3 +33,16 @@ Now we have trained our high-level and low-level policies, we can do a few thing
 - `t1_envs.py`: where we define the reward function and tasks used to train our robot
 
 We should not modify anything else (except for `watch.py` and the gpu files, but this is not so important).  
+
+## Commands
+
+Linux: run commands normally in shell
+Windows: run commands in **WSL** (first, you must permit docker to use WSL)
+
+```sh
+make build # builds the docker image
+make train_low # trains our low-level policy (custom_low.py)
+make train_high # trains our high-level policy (custom_high.py)
+make watch_low # creates a video of our low-level policy, after training
+make watch_high # creates a video of our high-level policy, after training
+```
