@@ -6,5 +6,5 @@
     "learning_rate": 3e-4,
     "num_steps": 64,
     "gamma": 0.99,    
-    "capture_video": true
+    "capture_video": false
 }

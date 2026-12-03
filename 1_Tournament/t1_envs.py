@@ -20,9 +20,12 @@ This file is yours to edit: the two wrapper kinds below are where you define WHA
 The examples are deliberately small. The race needs a low level that walks, gets up after any
 fall and stays up on the course, and a high level that races the whole track: that is your job.
 """
+from typing import Any
+
 import gymnasium as gym
 import numpy as np
 import enum
+from torch.utils.tensorboard import SummaryWriter
 
 from env_lowlevel import WalkEnv
 from env_tournament import PRACTICE_FIELD, ViennaTournamentEnv  # noqa: F401  (the race: use it for your own tasks)
@@ -126,7 +129,6 @@ class ForwardSpeedReward(gym.Wrapper):
         reward = -4.0 * abs(info["speed"] - info["target"]) - (2.0 if info["fallen"] else 0.0)
         return obs, float(reward), term, trunc, info
 
-# TODO: Design Custom Reward
 class CustomLowLevelReward(gym.Wrapper):
     """
     Our custom low-level reward.
@@ -154,14 +156,15 @@ class CustomLowLevelReward(gym.Wrapper):
     Is our robot in the fallen state? This might be important to switch between two reward structures
         - this factor is given by info["upright_z"] < 0.7 or info["height_m"] < 0.07
     """
+    
+    def __init__(self, env: gym.Env[Any, Any], writer=None):
+        super().__init__(env)
+        self.writer: None | SummaryWriter = writer
+        self.writer_step = 0
 
     def step(self, action):
         
         obs, init_rew, term, trunc, info = self.env.step(action)
-        
-        # print("Low-Level OBS", obs)
-        # print("Low-Level INFO", info)
-        # print("Low-Level ACTION", action)     
         
         """
         info consists of
@@ -173,46 +176,53 @@ class CustomLowLevelReward(gym.Wrapper):
             torque - 
             fallen - whether the duck has fallen or not
             falls - number of times the duck has fallen
-        """
-        
+            """
+
         upright = -info["upright_z"] # 1 when upright, 0 on its side
-        height = info["height_m"] # trunk above the ground; about 0.11 m standing   
-        fell = upright < 0.7 or height < 0.07
-        action_mse = np.mean(np.square(action)) / 3.14
-        joint_err_mse = np.mean(np.square(np.array(obs[6:20]))) / 3.14
-        joint_vel_mse = np.mean(np.square(np.array(obs[20:34]))) / 3.14
-        smooth_mse = np.mean(np.square(obs[6:20] - obs[34:48])) / 3.14
-               
-        height_weight = 10.0
-        upright_weight = 3.0
-        action_weight = 0.16
-        joint_err_weight = 0.5
-        joint_vel_weight = 0.15
-        smooth_weight = 0.01
+        height = info["height_m"] / 0.11 # trunk above the ground; about 0.11 m standing   
         
-        # reward = \
-        #     height_weight * height + upright_weight * upright**2 - action_weight*action_mse - joint_err_weight*joint_err_mse - joint_vel_weight*joint_vel_mse - smooth_weight*smooth_mse
+        on_ground = height < 0.07 / 0.11 and upright < 0.7
+        sitting = height < 0.07 / 0.11 and upright >= 0.7
         
-        reward = upright_weight * upright + height_weight * height
+        joint_err_mse = np.mean(np.square(np.array(obs[6:20]))) / 3.14**2
+        joint_vel_mse = np.mean(np.square(np.array(obs[20:34]))) / 3.14**2
+        smooth_mse = np.mean(np.square(obs[6:20] - obs[34:48])) / 3.14**2
+        
+        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+        reward_components = {
+            "upright_pen": 3.0 * upright**2,
+            "height_pen": 3.0 * height**2,
+            "joint_optimality_pen": 0.5 * joint_err_mse,
+            "joint_velocity_pen": 0.1 * joint_vel_mse,
+            "torque_smoothness_pen": 0.01 * smooth_mse
+        }
+        
+        if self.writer is not None:                        
+            for i in ["upright_z", "height_m", "fallen", "falls"]:
+                if info[i] is not None:
+                    self.writer.add_scalar(f"!Observations/{i}", np.array(info[i]), self.writer_step)
+                
+            self.writer.add_scalars("!Rewards/all_contributions", reward_components, self.writer_step)
+            
+            self.writer.add_scalar("!Observations/on_ground", on_ground, self.writer_step)
+            self.writer.add_scalar("!Observations/sitting", sitting, self.writer_step)
+                       
+            self.writer_step += 1
                     
         # modifies the observed reward
-        return obs, float(reward), term, trunc, info
+        return obs, sum(reward_components.values()), term, trunc, info
 
-# TODO: Design Custom Reward
-def trajectory_penalty(
+def lat_penalty(
     lat_err: float, 
-    yaw_err: float,
     lat_beta: float = 0.05,
     lat_rect: float = 1.0,
     lat_weight: float = 1.0,
-    yaw_weight: float = 1.0,
     ) -> float:
     """
     A penalty which keeps the duck in its lane.
     
     Parameters:
         lat_err: the distance in (metres/0.5) from the lane centre. edge is at +-0.52
-        yaw_err: the angle offset to the track tangent, normalised to [-1, 1]
         
     The lateral error penalty currently uses a bilateral softplus (essentially relu + smoothing). its key characteristics are:
         formula: beta * ln(1 + exp(1/b(|x| - 0.52)))
@@ -222,8 +232,6 @@ def trajectory_penalty(
         
     We could also add a rect penalty, but not sure if the smoothness of this makes training unstable
     
-    The yaw error can be a simple squared error. If we are facing the wrong direction though, our lateral penalty should be 0 so we don't start walking in the wrong direction. Our yaw error should typically be more aggressive than our lateral error, as we want to be able to cut corners. 
-    
     Returns: a (negative) reward
     """
     
@@ -231,14 +239,32 @@ def trajectory_penalty(
     
     lat_softplus_penalty = lat_beta * np.log(1 + np.exp(1/lat_beta*(np.abs(lat_err) - LANE_EDGE)))
     rect_penalty = lat_rect if (np.abs(lat_err) > LANE_EDGE) else 0
-        
+    
+    lat_penalty: float = -lat_weight * (rect_penalty)
+    
+    return lat_penalty
+
+def yaw_penalty(
+    yaw_err: float,
+    yaw_weight: float = 1.0,
+    ) -> float:
+    """
+    A penalty which keeps the duck in its lane.
+    
+    Parameters:
+        yaw_err: the angle offset to the track tangent, normalised to [-1, 1]
+    
+    The yaw error can be a simple squared error. If we are facing the wrong direction though, our lateral penalty should be 0 so we don't start walking in the wrong direction. Our yaw error should typically be more aggressive than our lateral error, as we want to be able to cut corners. 
+    
+    Returns: a (negative) reward
+    """
+            
     # yaw error, normalise so that > 1 is catastrophic
     normalised_yaw = 4 * yaw_err**2
     
     yaw_penalty = -yaw_weight * normalised_yaw
-    lat_penalty: float = -lat_weight * (lat_softplus_penalty + rect_penalty)
     
-    return lat_penalty + yaw_penalty
+    return yaw_penalty
     
 def speed_penalty(
     speed: float,
@@ -283,6 +309,11 @@ class CustomHighLevelReward(gym.Wrapper):
         
     """
     
+    def __init__(self, env: gym.Env[Any, Any], writer=None):
+        super().__init__(env)
+        self.writer: None | SummaryWriter = writer
+        self.writer_step = 0
+    
     def step(self, action):
         obs, _, term, trunc, info = self.env.step(action)
         
@@ -303,21 +334,54 @@ class CustomHighLevelReward(gym.Wrapper):
             "takedowns" - the number of takedowns we have performed
             "falls" - the number of times we have fallen
             "fallen" - if we hvae fallen right now
-            "adjusted_time_s" - ?
-            "rank" - 
+            "adjusted_time_s" - the adjusted time of the duck, including penalties
+            "rank" - what place the duck currently is in the race
             "entries" - information about all the other ducks in the race, including all of the above
         """
+                                   
+        # reward = -(obs[HighLevelObs.LAT_ERR.value] - 0.52)**2 
+        # reward = -0.5*(obs[HighLevelObs.YAW_ERR.value]/PI)**2 - 0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2 - 1*(obs[HighLevelObs.PROGRESS_REM.value])**2
         
-        print("OBSERVATION: ", obs)
-        print("INFO: ", info)
-        print("ACTION: ", action)
-               
-        reward = racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=5.0)
-            # speed_penalty(obs[HighLevelObs.FWD_SPEED.value], 0.8, speed_weight=1.0) \
-            # racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=5.0)
-            # + trajectory_penalty(obs[HighLevelObs.LAT_ERR.value], obs[HighLevelObs.YAW_ERR.value], lat_beta=0.5, lat_rect=1.0, lat_weight=1.0, yaw_weight=1.0) \
-            # - 5.0 if info["fallen"] else 0.0
-        return obs, float(reward), term, trunc, info
+        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+        reward_components = {
+            "progress_pen": racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=1.0),
+            "speed_pen": speed_penalty(obs[HighLevelObs.FWD_SPEED.value], 0.8, speed_weight=0.01),
+            "lat_pen": lat_penalty(obs[HighLevelObs.LAT_ERR.value], lat_beta=0.5, lat_rect=1.0, lat_weight=1.0),
+            "yaw_pen": yaw_penalty(obs[HighLevelObs.YAW_ERR.value], yaw_weight=1.0),
+            "fallen_pen": (-5.0 if info["fallen"] else 0.0)
+        }
+        
+        
+        if self.writer is not None:            
+            BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
+            for o in HighLevelObs:
+                if o not in BLACKLIST:
+                    self.writer.add_scalar(f"!Observations/{o.name}", obs[o.value], self.writer_step)
+                       
+            for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns", "falls", "fallen", "adjusted_time_s", "rank"]:
+                if info[i] is not None:
+                    self.writer.add_scalar(f"!Observations/{i}", np.array(info[i]), self.writer_step)
+                
+            self.writer.add_scalars("!Rewards/all_contributions", reward_components, self.writer_step)
+            
+            self.writer.add_scalars("!Rewards/lateral", {
+                "penalty": reward_components["lat_pen"],
+                "measurement": obs[HighLevelObs.LAT_ERR.value]
+            }, self.writer_step)
+            
+            self.writer.add_scalars("!Rewards/yaw", {
+                "penalty": reward_components["yaw_pen"],
+                "measurement": obs[HighLevelObs.YAW_ERR.value]
+            }, self.writer_step)
+            
+            self.writer.add_scalars("!Rewards/progress", {
+                "penalty": reward_components["progress_pen"],
+                "measurement": obs[HighLevelObs.PROGRESS_REM.value]
+            }, self.writer_step)
+            
+            self.writer_step += 1
+                        
+        return obs, sum(reward_components.values()), term or info["fallen"], trunc, info
 
 # ----------a--------------------------------------------------------------------- a drill env
 class ForwardSpeedDrill(gym.Env):
@@ -387,23 +451,63 @@ def make_high_forward(render_mode=None, low_level=None, scale=(1.0, 0.2, 0.2)):
     ViennaTournamentEnv(lane="random", low_level=..., opponents=...) with your own wrappers."""
     return ForwardSpeedReward(CommandAction(ForwardSpeedDrill(render_mode, low_level), scale=scale))
 
-# TODO: design low-level task to teach the robot to stand up and be stable (on all terrains)
-def make_custom_lowlevel_task(render_mode=None, terrain="flat", scale=0.3):
-    env = WalkEnv(terrain=terrain, fallen_start=0.5, sit_start=0.25, fixed_command=(0.0, 0.0, 0.0),
-                  episode_s=10.0, render_mode="rgb_array")
-    return CustomLowLevelReward(JointTargetAction(env, scale=scale))
+def make_custom_lowlevel_task(
+        render_mode=None, 
+        terrain="vienna",
+        scale=0.3,
+        run_name=None,
+        fallen_start=1.0, 
+        sit_start=0.0, 
+        episode_s=5.0, 
+    ):
 
-# TODO: design high-level task to race
-def make_custom_highlevel_task(render_mode=None, low_level=None, scale=(1.0, 0.2, 0.2)):
+    return CustomLowLevelReward(
+        JointTargetAction(
+            WalkEnv(
+                terrain=terrain, 
+                fallen_start=fallen_start, 
+                sit_start=sit_start, 
+                fixed_command=(0.0, 0.0, 0.0),
+                episode_s=episode_s, 
+                render_mode=render_mode
+            ), scale=scale
+        ),
+        writer=(SummaryWriter(f"runs/{run_name}") if run_name else None)                 
+    )
+
+def make_custom_highlevel_task(
+    render_mode: str | None = None, 
+    low_level: str | None = None, 
+    lane: str | int = "random",
+    opponents: tuple = ("clean", "clean", "clean"),
+    episode_timeout: float = 100.0,
+    scale=(1.0, 0.2, 0.2),
+    run_name=None
+    ):
+    """
+    Our custom training for the high level task, trained in the vienna tournament environment.
+    
+    Parameters:
+        render_mode: "rgb_array" to support generation of videos, None otherwise
+        low_level: the path to the low level policy to use. To use the default policy (base_walker.onnx), use None
+        lane: the lane to train the duck on. By default, "random"
+        opponents: the three opponents to use in the race. By default, ("clean", "clean", "clean")
+        episode_timeout: how long to run each episode for. 100s by default
+        scale: 
+        run_name: the name of this run
+    """
+    
     return CustomHighLevelReward(
         CommandAction(
             ViennaTournamentEnv(
-                lane="random",
+                lane=lane,
                 low_level=low_level,
-                opponents=("clean", "clean", "clean"),
-                render_mode=render_mode
-            )
-        )
+                opponents=opponents,
+                render_mode=render_mode,
+                max_episode_s=episode_timeout
+            ), scale=scale
+        ),
+        writer=(SummaryWriter(f"runs/{run_name}") if run_name else None)
     )
 
 gym.register("T1/LowStand-v0", entry_point=make_low_stand)                          # 250 steps (5 s)
@@ -424,11 +528,20 @@ def describe(env_id):
     """Print the observation and action of an env id (names, if known)."""
     env = gym.make(env_id)
     obs_names, act_names = NAMES.get(env_id, ([], []))
-    print(f"{env_id}: observation {env.observation_space.shape}, action {env.action_space.shape} "
-          f"in [{env.action_space.low.min():g}, {env.action_space.high.max():g}]")
+    
+    print("------------------ Description of Environment ------------------")
+    print(f"Environment ID: {env_id}")
+    print(f"Observation Space: Shape {env.observation_space.shape}")
+    print(f"Action Space: Shape {env.action_space.shape} Range [{env.action_space.low.min():g}, {env.action_space.high.max():g}]")
     if obs_names:
-        print("  observation:", ", ".join(obs_names) if len(obs_names) <= 16 else
+        print("Observations:", ", ".join(obs_names) if len(obs_names) <= 16 else
               ", ".join(obs_names[:6]) + ", joint_pos[0..13], joint_vel[0..13], last_action[0..13], "
               "cmd_vx, cmd_vy, cmd_wz, reserved[0..9]")
-        print("  action:     ", ", ".join(f"[{i}] {n}" for i, n in enumerate(act_names)))
+        print("Actions:", ", ".join(f"[{i}] {n}" for i, n in enumerate(act_names)))
+    
+    env.reset()
+    _, _, term, _, info = env.step([0]*env.action_space.shape[0])
+    
+    print("Additional Info:", ", ".join(info.keys()))
+    print("----------------------------------------------------------------")
     env.close()

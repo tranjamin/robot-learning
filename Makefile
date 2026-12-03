@@ -100,6 +100,14 @@ tensorboard:
 	docker run --rm --init -e HOME=/tmp -u $(UID_GID) -p 6006:6006 -v "$(CURDIR):/workspace" -w /workspace/1_Tournament \
 		$(IMAGE) tensorboard --logdir runs --bind_all --port 6006
 
+tensorboard_low:
+	docker run --rm --init -e HOME=/tmp -u $(UID_GID) -p 6006:6006 -v "$(CURDIR):/workspace" -w /workspace/1_Tournament \
+		$(IMAGE) tensorboard --logdir runs/$(find runs/ -maxdepth 1 -type d -iname "*low*" -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-) --bind_all --port 6006
+
+tensorboard_high:
+	docker run --rm --init -e HOME=/tmp -u $(UID_GID) -p 6006:6006 -v "$(CURDIR):/workspace" -w /workspace/1_Tournament \
+		$(IMAGE) tensorboard --logdir runs/$(find runs/ -maxdepth 1 -type d -iname "*high*" -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-) --bind_all --port 6006
+
 evaluate:
 	@docker rm -f tournament1-viz >/dev/null 2>&1 || true
 	docker run --rm --init --name tournament1-viz -e HOME=/tmp -u $(UID_GID) -p $(PORT):8080 -v "$(CURDIR):/workspace" \
@@ -147,6 +155,6 @@ stop:
 	@docker rm -f tournament1-viz >/dev/null 2>&1 || true
 
 clean:
-	rm -rf 1_Tournament/visualizer/runs 1_Tournament/scrimmage_results 1_Tournament/__pycache__ 1_Tournament/runs \
+	rm -rf 1_Tournament/visualizer/runs 1_Tournament/scrimmage_results 1_Tournament/__pycache__ 1_Tournament/runs 1_Tournament/videos \
 		1_Tournament/gpu_cache
 	rm -f 1_Tournament/tournament_result.json
