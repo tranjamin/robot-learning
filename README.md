@@ -1,6 +1,43 @@
+## Commands
+
+Linux: run commands normally in shell
+Windows: run commands in **WSL** (first, you must permit docker to use WSL)
+
+```sh
+make build # builds the docker image
+make train_low # trains our low-level policy (custom_low.py)
+make train_high # trains our high-level policy (custom_high.py)
+make watch_low # creates a video of our low-level policy, after training
+make watch_high # creates a video of our high-level policy, after training
+make tensorboard # open the tensorboard (for reward and training graphs) - then navigate to localhost:6006 on web
+make tensorboard_low # open the tensorboard for just the most recent low level training
+make tensorboard_high # open the tensorboard for just the most recent high level training
+```
+
+## Editing
+
+The main thing to edit currently are the reward functions for the high-level and low-level policy. These are annotated with `#TODO` in `t1_envs.py`. The idea behind this is to split the rewards into different components (for example, one component which rewards moving quickly and one which rewards staying in the lane) - then, we can graph them individually and make more informed decisions on how to correctly weight each component.
+
+Thus, to modify the rewards all you need to do is change the dictionaries called `reward_components`. **These are marked by `#TODO` in `t1_envs.py`.** You can change the weights of each component, change the functions to a different shape, or even add extra components to the dictionaries. **You do not need to update anything else**.
+
+If you wish to change the parameters of the environment or the algorithm, you can modify these in `code/custom_high.json` or `custom_low.json`. But at the moment, the reward functions should be the main focus.
+
+To test your reward function, run `make train_low` or `make train_high`. Note that, if `"capture_video": true` is set in the `.json` file, this will take significantly longer but will periodically create videos of the training (saved to `videos/`). Good for running overnight. 
+
+To examine the results, run `make tensorboard` in a new terminal (`wsl` for Windows). Then, you can open `localhost:6006` in your web browser and see the results of every training you have run. Because each training creates multiple "runs" in tensorboard and this can be confusing, you can run `make clean` before training to remove old runs, or manually delete them in the `runs/` folder. On tensorboard, you can see the following:
+- `!Observations` - these show relevant parts of the observation (i.e., speed of the duck), including some processed information.
+- `!Rewards` - these show 1) all of the different reward components graphed together, so you can check to make sure their magnitude is correct, and 2) selected rewards plotted with their raw observations, so you can make sure your reward functions are working as intended.
+- `Charts` and `Losses` - these show training data about the PPO algorithm, not so useful.
+
+Note that the observations and rewards are over the entire training process and many episodes. But you should be able to see where each individual episode starts and ends.
+
+
+**The graphs do not save the weights or the reward function in any way - thus, if you find good weightings, write them down somewhere!**
+
+
 # Setup
 
-1. You need docker and make installed (plus more maybe)
+1. You need Docker, CMake and Git installed
 2. Build the docker image: `make build`
 3. Then do whatever you want
 
@@ -33,3 +70,5 @@ Now we have trained our high-level and low-level policies, we can do a few thing
 - `t1_envs.py`: where we define the reward function and tasks used to train our robot
 
 We should not modify anything else (except for `watch.py` and the gpu files, but this is not so important).  
+
+

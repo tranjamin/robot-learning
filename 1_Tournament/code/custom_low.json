@@ -1,0 +1,10 @@
+{
+    "env_id": "T1/CustomLowLevel-v0",
+    "num_envs": 8,
+    "total_timesteps": 500000,
+    "onnx_out": "low.onnx",
+    "learning_rate": 3e-4,
+    "num_steps": 256,
+    "gamma": 0.99,
+    "capture_video": false
+}
