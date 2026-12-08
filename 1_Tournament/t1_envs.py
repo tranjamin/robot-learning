@@ -183,29 +183,53 @@ class CustomLowLevelReward(gym.Wrapper):
         
         on_ground = height < 0.07 / 0.11 and upright < 0.7
         sitting = height < 0.07 / 0.11 and upright >= 0.7
+        standing = height > 0.1/0.11
         
         joint_err_mse = np.mean(np.square(np.array(obs[6:20]))) / 3.14**2
         joint_vel_mse = np.mean(np.square(np.array(obs[20:34]))) / 3.14**2
         smooth_mse = np.mean(np.square(obs[6:20] - obs[34:48])) / 3.14**2
         
+        # sitting policy
+        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+        # reward_components = {
+        #     "upright_pen": 0.3 * upright**2,
+        #     "height_pen": (0.5 * height) if upright >= 0.7 else 0.0,
+        #     "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
+        #     "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
+        #     "torque_smoothness_pen": 0.02 * smooth_mse
+        # }
+        
         # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
         reward_components = {
-            "upright_pen": 3.0 * upright**2,
-            "height_pen": 3.0 * height**2,
-            "joint_optimality_pen": 0.5 * joint_err_mse,
-            "joint_velocity_pen": 0.1 * joint_vel_mse,
-            "torque_smoothness_pen": 0.01 * smooth_mse
+            "upright_pen": 0.3 * upright**2,
+            "height_pen": (3.2 * height) if upright >= 0.7 else (1.4 * height),
+            "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
+            "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
+            "torque_smoothness_pen": 0.02 * smooth_mse
         }
         
         if self.writer is not None:                        
-            for i in ["upright_z", "height_m", "fallen", "falls"]:
+            for i in ["fallen", "falls"]:
                 if info[i] is not None:
                     self.writer.add_scalar(f"!Observations/{i}", np.array(info[i]), self.writer_step)
                 
             self.writer.add_scalars("!Rewards/all_contributions", reward_components, self.writer_step)
             
+            self.writer.add_scalar("!Observations/upright_z", upright, self.writer_step)
+            self.writer.add_scalar("!Observations/height_m", height, self.writer_step)
             self.writer.add_scalar("!Observations/on_ground", on_ground, self.writer_step)
             self.writer.add_scalar("!Observations/sitting", sitting, self.writer_step)
+            self.writer.add_scalar("!Observations/standing", standing, self.writer_step)
+            
+            self.writer.add_scalars("!Rewards/upright", {
+                "penalty": reward_components["upright_pen"],
+                "measurement": upright
+            }, self.writer_step)
+            
+            self.writer.add_scalars("!Rewards/height", {
+                "penalty": reward_components["height_pen"],
+                "measurement": height
+            }, self.writer_step)
                        
             self.writer_step += 1
                     
@@ -237,10 +261,12 @@ def lat_penalty(
     
     LANE_EDGE = 0.52
     
-    lat_softplus_penalty = lat_beta * np.log(1 + np.exp(1/lat_beta*(np.abs(lat_err) - LANE_EDGE)))
-    rect_penalty = lat_rect if (np.abs(lat_err) > LANE_EDGE) else 0
+    # lat_softplus_penalty = lat_beta * np.log(1 + np.exp(1/lat_beta*(np.abs(lat_err) - LANE_EDGE)))
+    # rect_penalty = lat_rect if (np.abs(lat_err) > LANE_EDGE) else 0
     
-    lat_penalty: float = -lat_weight * (rect_penalty)
+    # lat_penalty: float = -lat_weight * (rect_penalty)
+    
+    # lat_penalty = -lat_weight * (lat_err/LANE_EDGE)**2
     
     return lat_penalty
 
@@ -274,13 +300,20 @@ def speed_penalty(
     """
     A penalty that makes the duck run quickly
     """
+    # if speed < 0:
+    #     return -speed_weight*5
+    # else:
+    #     return -speed_weight*speed**2
     return -speed_weight * (speed - opt_speed)**2 # we could make it asymmetrical
 
 def racing_penalty(
     progress_rem: float,
     progress_weight: float = 5.0
 ) -> float:
-    return -progress_weight * progress_rem**2
+    if progress_rem < 1e-3:
+        return 1000
+    
+    return progress_weight * (1 - progress_rem)**2
 
 class CustomHighLevelReward(gym.Wrapper):
     """
@@ -343,14 +376,50 @@ class CustomHighLevelReward(gym.Wrapper):
         # reward = -0.5*(obs[HighLevelObs.YAW_ERR.value]/PI)**2 - 0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2 - 1*(obs[HighLevelObs.PROGRESS_REM.value])**2
         
         # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-        reward_components = {
-            "progress_pen": racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=1.0),
-            "speed_pen": speed_penalty(obs[HighLevelObs.FWD_SPEED.value], 0.8, speed_weight=0.01),
-            "lat_pen": lat_penalty(obs[HighLevelObs.LAT_ERR.value], lat_beta=0.5, lat_rect=1.0, lat_weight=1.0),
-            "yaw_pen": yaw_penalty(obs[HighLevelObs.YAW_ERR.value], yaw_weight=1.0),
-            "fallen_pen": (-5.0 if info["fallen"] else 0.0)
-        }
+        # reward_components = {
+        #     "progress_pen": racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=0.0),
+        #     "speed_pen": speed_penalty(obs[HighLevelObs.FWD_SPEED.value], 0.8, speed_weight=0.0),
+        #     "lat_pen": lat_penalty(obs[HighLevelObs.LAT_ERR.value], lat_beta=0.5, lat_rect=1.0, lat_weight=0.5),
+        #     "yaw_pen": yaw_penalty(obs[HighLevelObs.YAW_ERR.value], yaw_weight=0.35),
+        #     "fallen_pen": (-10.0 if info["fallen"] else 0.0)
+        # }
         
+
+        """
+        Reward Components:
+            - speed penalty: keeps the duck as close to the optimal speed as possible
+        
+        
+        
+        """
+        
+        # good I think
+        # reward_components = {
+        #     "progress_pen": -0.4*(obs[HighLevelObs.PROGRESS_REM.value])**2,
+        #     "speed_pen": -0.25*(obs[HighLevelObs.FWD_SPEED.value] - 0.3)**2,
+        #     "lat_pen": -0.6*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2,
+        #     "yaw_pen": -1.1*(2*obs[HighLevelObs.YAW_ERR.value])**2,
+        #     "fallen_pen": (-50.0 if info["fallen"] else 0.0)
+        # }
+        
+        # good, walks fine but deviates from course a lot
+        # reward_components = {
+        #     "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
+        #     # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.0)**2,
+        #     "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
+        #     "lat_pen": (-0.3*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
+        #     "yaw_pen": -0.15*(2*obs[HighLevelObs.YAW_ERR.value])**2,
+        #     "fallen_pen": (-150.0 if info["fallen"] else 0.5)
+        # }
+        
+        reward_components = {
+            "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
+            # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.0)**2,
+            "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
+            "lat_pen": (-0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
+            "yaw_pen": -0.3*(2*obs[HighLevelObs.YAW_ERR.value])**2,
+            "fallen_pen": (-150.0 if info["fallen"] else 0.5)
+        }
         
         if self.writer is not None:            
             BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
@@ -453,11 +522,11 @@ def make_high_forward(render_mode=None, low_level=None, scale=(1.0, 0.2, 0.2)):
 
 def make_custom_lowlevel_task(
         render_mode=None, 
-        terrain="vienna",
+        terrain="flat",
         scale=0.3,
         run_name=None,
-        fallen_start=1.0, 
-        sit_start=0.0, 
+        fallen_start=0.0, 
+        sit_start=1.0, 
         episode_s=5.0, 
     ):
 
