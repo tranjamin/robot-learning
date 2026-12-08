@@ -1,10 +1,11 @@
 {
     "env_id": "T1/CustomHighLevel-v0",
     "num_envs": 8,
-    "total_timesteps": 480000,
+    "total_timesteps": 120000,
     "onnx_out": "high.onnx",
     "learning_rate": 3e-4,
     "num_steps": 128,
     "gamma": 0.99,    
-    "capture_video": false
+    "capture_video": false,
+    "warm_start": "runs/Saved High Level/cleanrl_ppo.cleanrl_model"
 }

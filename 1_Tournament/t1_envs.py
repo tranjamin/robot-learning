@@ -366,58 +366,19 @@ class CustomHighLevelReward(gym.Wrapper):
             "lane_violation_s" - the number of seconds we have received from straying from our lane
             "takedowns" - the number of takedowns we have performed
             "falls" - the number of times we have fallen
-            "fallen" - if we hvae fallen right now
+            "fallen" - if we have fallen right now
             "adjusted_time_s" - the adjusted time of the duck, including penalties
             "rank" - what place the duck currently is in the race
             "entries" - information about all the other ducks in the race, including all of the above
         """
-                                   
-        # reward = -(obs[HighLevelObs.LAT_ERR.value] - 0.52)**2 
-        # reward = -0.5*(obs[HighLevelObs.YAW_ERR.value]/PI)**2 - 0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2 - 1*(obs[HighLevelObs.PROGRESS_REM.value])**2
         
         # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-        # reward_components = {
-        #     "progress_pen": racing_penalty(obs[HighLevelObs.PROGRESS_REM.value], progress_weight=0.0),
-        #     "speed_pen": speed_penalty(obs[HighLevelObs.FWD_SPEED.value], 0.8, speed_weight=0.0),
-        #     "lat_pen": lat_penalty(obs[HighLevelObs.LAT_ERR.value], lat_beta=0.5, lat_rect=1.0, lat_weight=0.5),
-        #     "yaw_pen": yaw_penalty(obs[HighLevelObs.YAW_ERR.value], yaw_weight=0.35),
-        #     "fallen_pen": (-10.0 if info["fallen"] else 0.0)
-        # }
-        
-
-        """
-        Reward Components:
-            - speed penalty: keeps the duck as close to the optimal speed as possible
-        
-        
-        
-        """
-        
-        # good I think
-        # reward_components = {
-        #     "progress_pen": -0.4*(obs[HighLevelObs.PROGRESS_REM.value])**2,
-        #     "speed_pen": -0.25*(obs[HighLevelObs.FWD_SPEED.value] - 0.3)**2,
-        #     "lat_pen": -0.6*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2,
-        #     "yaw_pen": -1.1*(2*obs[HighLevelObs.YAW_ERR.value])**2,
-        #     "fallen_pen": (-50.0 if info["fallen"] else 0.0)
-        # }
-        
-        # good, walks fine but deviates from course a lot
-        # reward_components = {
-        #     "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
-        #     # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.0)**2,
-        #     "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
-        #     "lat_pen": (-0.3*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
-        #     "yaw_pen": -0.15*(2*obs[HighLevelObs.YAW_ERR.value])**2,
-        #     "fallen_pen": (-150.0 if info["fallen"] else 0.5)
-        # }
-        
         reward_components = {
             "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
-            # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.0)**2,
+            # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.5)**2,
             "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
             "lat_pen": (-0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
-            "yaw_pen": -0.3*(2*obs[HighLevelObs.YAW_ERR.value])**2,
+            "yaw_pen": -0.5*(2*obs[HighLevelObs.YAW_ERR.value])**2,
             "fallen_pen": (-150.0 if info["fallen"] else 0.5)
         }
         

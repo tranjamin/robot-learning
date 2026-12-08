@@ -31,7 +31,6 @@ from torch.utils.tensorboard import SummaryWriter
 
 import t1_envs  # T1: registers the tournament env ids
 
-
 @dataclass
 class Args:
     exp_name: str = os.path.basename(__file__)[: -len(".py")]
@@ -48,9 +47,11 @@ class Args:
     """whether to save model into the `runs/{run_name}` folder"""
     onnx_out: str = None  # T1
     """write the deterministic policy to this .onnx file (e.g. low.onnx, high.onnx)"""
+    warm_start: str = None 
+    """warm starts the network from an already trained model"""
 
     # Algorithm specific arguments
-    env_id: str = "T1/LowStand-v0"  # T1
+    env_id: str = "T1/CustomLowLevel-v0"  # T1
     """the id of the environment"""
     total_timesteps: int = 1000000
     """total timesteps of the experiments"""
@@ -137,10 +138,10 @@ class Agent(nn.Module):
             layer_init(nn.Linear(64, np.prod(envs.single_action_space.shape)), std=0.01),
         )
         self.actor_logstd = nn.Parameter(torch.zeros(1, np.prod(envs.single_action_space.shape)))
-
+        
     def get_value(self, x):
         return self.critic(x)
-
+    
     def get_action_and_value(self, x, action=None):
         action_mean = self.actor_mean(x)
         action_logstd = self.actor_logstd.expand_as(action_mean)
@@ -179,7 +180,15 @@ if __name__ == "__main__":
     )
     assert isinstance(envs.single_action_space, gym.spaces.Box), "only continuous action space is supported"
 
-    agent = Agent(envs).to(device)
+    agent: Agent = Agent(envs)
+
+    # LOAD FROM ONNX
+    
+    if args.warm_start is not None:
+        base_model = torch.load(args.warm_start)
+        agent.load_state_dict(base_model)   
+
+    agent = agent.to(device)
     optimizer = optim.Adam(agent.parameters(), lr=args.learning_rate, eps=1e-5)
 
     # ALGO Logic: Storage setup
@@ -189,6 +198,7 @@ if __name__ == "__main__":
     rewards = torch.zeros((args.num_steps, args.num_envs)).to(device)
     dones = torch.zeros((args.num_steps, args.num_envs)).to(device)
     values = torch.zeros((args.num_steps, args.num_envs)).to(device)
+    
 
     # TRY NOT TO MODIFY: start the game
     global_step = 0
