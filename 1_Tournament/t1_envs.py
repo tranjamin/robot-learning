@@ -199,14 +199,28 @@ class CustomLowLevelReward(gym.Wrapper):
         #     "torque_smoothness_pen": 0.02 * smooth_mse
         # }
         
-        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+        standing = True
+
+        
+        # reward component while standing up
         reward_components = {
-            "upright_pen": 0.3 * upright**2,
-            "height_pen": (3.2 * height) if upright >= 0.7 else (1.4 * height),
-            "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
-            "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
-            "torque_smoothness_pen": 0.02 * smooth_mse
+            "upright_pen": 1.0 * (upright/0.7)**2,
+            "height_pen": 0.1 * height**2,
+            "joint_optimality_pen": -0.5 * joint_err_mse,
+            "joint_velocity_pen": -0.01 * joint_vel_mse,
+            "torque_smoothness_pen": -0.05 * smooth_mse,
+            "fallen_pen": -50 if info["fallen"] else 0.0,
         }
+        
+        
+        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+        # reward_components = {
+        #     "upright_pen": 3.3 * upright**2,
+        #     "height_pen": (3.2 * height) if upright >= 0.7 else (1.4 * height),
+        #     "joint_optimality_pen": (-4.5 * joint_err_mse) if standing else 0.0,
+        #     # "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
+        #     "torque_smoothness_pen": 0.02 * smooth_mse
+        # }
         
         if self.writer is not None:                        
             for i in ["fallen", "falls"]:
@@ -234,7 +248,7 @@ class CustomLowLevelReward(gym.Wrapper):
             self.writer_step += 1
                     
         # modifies the observed reward
-        return obs, sum(reward_components.values()), term, trunc, info
+        return obs, sum(reward_components.values()), term or info["fallen"], trunc, info
 
 def lat_penalty(
     lat_err: float, 
@@ -483,12 +497,12 @@ def make_high_forward(render_mode=None, low_level=None, scale=(1.0, 0.2, 0.2)):
 
 def make_custom_lowlevel_task(
         render_mode=None, 
-        terrain="flat",
+        terrain="vienna",
         scale=0.3,
         run_name=None,
         fallen_start=0.0, 
-        sit_start=1.0, 
-        episode_s=5.0, 
+        sit_start=0.0, 
+        episode_s=2.0, 
     ):
 
     return CustomLowLevelReward(

@@ -1,4 +1,5 @@
-{
+{    
+    "algorithm": "SAC",
     "env_id": "T1/CustomLowLevel-v0",
     "num_envs": 8,
     "total_timesteps": 500000,

@@ -35,6 +35,8 @@ make export HIGH=high.onnx LOW=low.onnx GROUP=G?? TEAM="..." MEMBERS='"..." "...
 
 This performed quite well and was able to complete the race without falling. It had difficulty turning corners (it overshot them into the next lane and took quite some time to get back in their own lane) and was quite slow, finishing around the same time as all other ducks. Positive episode return started at around iteration 270/470
 
+Saved to `checkpoints/high_level_one.cleanrl_model`.
+
 ```py
 reward_components = {
     "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,

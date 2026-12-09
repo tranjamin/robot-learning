@@ -182,12 +182,14 @@ if __name__ == "__main__":
 
     agent: Agent = Agent(envs)
 
-    # LOAD FROM ONNX
-    
+    # T1
     if args.warm_start is not None:
-        base_model = torch.load(args.warm_start)
-        agent.load_state_dict(base_model)   
-
+        try:
+            base_model = torch.load(args.warm_start)
+            agent.load_state_dict(base_model)
+        except Exception as e:
+            print("Unable to warm start algorithm, starting from scratch.\nError: ", e)
+        
     agent = agent.to(device)
     optimizer = optim.Adam(agent.parameters(), lr=args.learning_rate, eps=1e-5)
 
