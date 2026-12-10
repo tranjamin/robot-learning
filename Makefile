@@ -91,7 +91,7 @@ watch:
 	$(DOCKER_RUN) python -W ignore watch.py --env-id $(ENV_ID) --policy $(POLICY) --video $(OUT)
 
 watch_low:
-	make watch ENV_ID="T1/CustomLowLevel-v0" POLICY="low.onnx" OUT="low.mp4"
+	make watch ENV_ID="T1/LowWatch-v0" POLICY="low.onnx" OUT="low.mp4"
 
 watch_high:
 	make watch ENV_ID="T1/CustomHighLevel-v0" POLICY="high.onnx" OUT="high.mp4"

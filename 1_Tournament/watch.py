@@ -22,12 +22,14 @@ SHOW = {   # observations printed per task: (index, name)
     "T1/HighForward-v0": [(0, "target/0.5"), (1, "fwd_speed/0.5"), (2, "upright_z")],
     "T1/CustomHighLevel-v0": [(0, "placeholder")],
     "T1/CustomLowLevel-v0": [(3, "gravity_x"), (4, "gravity_y"), (5, "gravity_z"), (0, "gyro_x"), (1, "gyro_y")],
+    "T1/LowWatch-v0": [(5, "gravity_z"), (48, "cmd_vx"), (50, "cmd_wz"), (0, "gyro_x"), (1, "gyro_y")],
 }
 SHOW_ACTIONS = {
     "T1/LowStand-v0": [2, 3, 4, 11, 12, 13], 
     "T1/HighForward-v0": [0, 1, 2],
     "T1/CustomHighLevel-v0": [0, 1, 2],
     "T1/CustomLowLevel-v0": [],
+    "T1/LowWatch-v0": [2, 3, 11, 12],
     }
 
 
