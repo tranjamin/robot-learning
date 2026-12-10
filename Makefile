@@ -22,7 +22,7 @@ VIEW ?= 1
 PORT ?= 8080
 
 UID_GID := $(shell id -u):$(shell id -g)
-DOCKER := docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -u $(UID_GID) $(GPU_FLAGS) -v "$(CURDIR):/workspace" -w /workspace/1_Tournament
+DOCKER := docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -e PYTHONUNBUFFERED=1 -u $(UID_GID) $(GPU_FLAGS) -v "$(CURDIR):/workspace" -w /workspace/1_Tournament
 DOCKER_RUN := $(DOCKER) $(IMAGE)
 
 .PHONY: help build train train_low train_high train_low_curriculum train_course eval_low gpu_example_low gpu_example_high example_low example_high watch_low watch_high tensorboard evaluate export check package \
