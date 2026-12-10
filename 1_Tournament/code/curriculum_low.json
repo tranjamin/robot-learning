@@ -1,0 +1,34 @@
+{
+  "common": {
+    "num_envs": 8,
+    "learning_rate": 0.0003,
+    "num_steps": 256,
+    "num_minibatches": 8,
+    "update_epochs": 5,
+    "gamma": 0.99,
+    "ent_coef": 0.0,
+    "target_kl": 0.02,
+    "hidden_size": 256,
+    "init_logstd": -1.6,
+    "plateau_window": 150,
+    "plateau_tol": 0.02,
+    "plateau_warmup": 60,
+    "plateau_boost": 0.3,
+    "plateau_max_boosts": 2
+  },
+  "sit": {
+    "env_id": "T1/LowSit-v0",
+    "total_timesteps": 2000000,
+    "onnx_out": "low_sit.onnx"
+  },
+  "stand": {
+    "env_id": "T1/LowSitStand-v0",
+    "total_timesteps": 2000000,
+    "onnx_out": "low_stand.onnx"
+  },
+  "gated": {
+    "env_id": "T1/LowGated-v0",
+    "total_timesteps": 2000000,
+    "onnx_out": "low.onnx"
+  }
+}

@@ -4,7 +4,7 @@
     "total_timesteps": 480000,
     "onnx_out": "high.onnx",
     "learning_rate": 3e-4,
-    "num_steps": 128,
+    "num_steps": 32,
     "gamma": 0.99,    
     "capture_video": false
 }

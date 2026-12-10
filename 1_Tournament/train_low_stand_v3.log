@@ -1,0 +1,243 @@
+docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -u 1000:1000  -v "/home/bugipad/Documents/ROBOTSKO_UCENJE/PROJECT_TURNAMENT/robot-learning:/workspace" -w /workspace/1_Tournament tournament1:cpu python code/curriculum_low.py --from stand --init checkpoints_ours/stand_v2_crouch.cleanrl_model
+
+=========== stage stand: T1/LowSitStand-v0 (2000000 steps) from checkpoints_ours/stand_v2_crouch.cleanrl_model ===========
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `onnx-out` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `target-kl` is annotated with type `<class 'float'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `init-from` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+------------------ Description of Environment ------------------
+Environment ID: T1/LowSitStand-v0
+Observation Space: Shape (61,)
+Action Space: Shape (14,) Range [-1, 1]
+Observations: gyro_x, gyro_y, gyro_z, gravity_x, gravity_y, gravity_z, joint_pos[0..13], joint_vel[0..13], last_action[0..13], cmd_vx, cmd_vy, cmd_wz, reserved[0..9]
+Actions: [0] left_hip_yaw, [1] left_hip_roll, [2] left_hip_pitch, [3] left_knee, [4] left_ankle, [5] neck_pitch, [6] head_pitch, [7] head_yaw, [8] head_roll, [9] right_hip_yaw, [10] right_hip_roll, [11] right_hip_pitch, [12] right_knee, [13] right_ankle
+Additional Info: command, vel_body, yaw_rate, upright_z, height_m, torque, fallen, falls, stage_success
+----------------------------------------------------------------
+warm start from checkpoints_ours/stand_v2_crouch.cleanrl_model
+iter    1/976 | step     2048 | episodes   0                                    | height mean 0.081 max 0.114 | success 0.70 | action std 0.20 | SPS 585
+iter    2/976 | step     4096 | episodes   8 | return  1776.10 | length  400.0 | height mean 0.079 max 0.114 | success 0.69 | action std 0.20 | SPS 621
+iter    3/976 | step     6144 | episodes   0                                    | height mean 0.080 max 0.103 | success 0.79 | action std 0.20 | SPS 637
+iter    4/976 | step     8192 | episodes   8 | return  1487.27 | length  400.0 | height mean 0.073 max 0.114 | success 0.49 | action std 0.20 | SPS 648
+iter    5/976 | step    10240 | episodes   8 | return  1436.08 | length  400.0 | height mean 0.078 max 0.114 | success 0.72 | action std 0.20 | SPS 654
+iter    6/976 | step    12288 | episodes   0                                    | height mean 0.083 max 0.101 | success 0.90 | action std 0.20 | SPS 660
+iter    7/976 | step    14336 | episodes   8 | return  1750.66 | length  400.0 | height mean 0.080 max 0.114 | success 0.70 | action std 0.20 | SPS 659
+iter    8/976 | step    16384 | episodes   8 | return  1754.68 | length  400.0 | height mean 0.083 max 0.114 | success 0.87 | action std 0.20 | SPS 658
+iter    9/976 | step    18432 | episodes   0                                    | height mean 0.080 max 0.097 | success 0.73 | action std 0.20 | SPS 663
+iter   10/976 | step    20480 | episodes   8 | return  1628.17 | length  400.0 | height mean 0.082 max 0.153 | success 0.74 | action std 0.20 | SPS 662
+iter   11/976 | step    22528 | episodes   8 | return  1725.65 | length  400.0 | height mean 0.083 max 0.143 | success 0.89 | action std 0.20 | SPS 662
+iter   12/976 | step    24576 | episodes   0                                    | height mean 0.075 max 0.098 | success 0.56 | action std 0.20 | SPS 665
+iter   13/976 | step    26624 | episodes   8 | return  1457.62 | length  400.0 | height mean 0.078 max 0.114 | success 0.58 | action std 0.20 | SPS 665
+iter   14/976 | step    28672 | episodes   0                                    | height mean 0.081 max 0.096 | success 0.82 | action std 0.20 | SPS 667
+iter   15/976 | step    30720 | episodes   8 | return  1558.91 | length  400.0 | height mean 0.077 max 0.139 | success 0.57 | action std 0.20 | SPS 667
+iter   16/976 | step    32768 | episodes   8 | return  1574.06 | length  400.0 | height mean 0.080 max 0.097 | success 0.67 | action std 0.20 | SPS 665
+iter   17/976 | step    34816 | episodes   0                                    | height mean 0.082 max 0.094 | success 0.77 | action std 0.20 | SPS 664
+iter   18/976 | step    36864 | episodes   8 | return  1591.10 | length  400.0 | height mean 0.076 max 0.114 | success 0.45 | action std 0.20 | SPS 665
+iter   19/976 | step    38912 | episodes   8 | return  1390.03 | length  400.0 | height mean 0.078 max 0.114 | success 0.65 | action std 0.20 | SPS 664
+iter   20/976 | step    40960 | episodes   0                                    | height mean 0.079 max 0.098 | success 0.65 | action std 0.20 | SPS 665
+iter   21/976 | step    43008 | episodes   8 | return  1477.93 | length  400.0 | height mean 0.080 max 0.114 | success 0.65 | action std 0.20 | SPS 663
+iter   22/976 | step    45056 | episodes   8 | return  1675.61 | length  400.0 | height mean 0.081 max 0.156 | success 0.83 | action std 0.20 | SPS 662
+iter   23/976 | step    47104 | episodes   0                                    | height mean 0.080 max 0.097 | success 0.54 | action std 0.20 | SPS 663
+iter   24/976 | step    49152 | episodes   8 | return  1402.73 | length  400.0 | height mean 0.078 max 0.114 | success 0.52 | action std 0.20 | SPS 662
+iter   25/976 | step    51200 | episodes   8 | return  1433.52 | length  400.0 | height mean 0.079 max 0.096 | success 0.77 | action std 0.20 | SPS 662
+iter   26/976 | step    53248 | episodes   0                                    | height mean 0.083 max 0.115 | success 0.74 | action std 0.20 | SPS 663
+iter   27/976 | step    55296 | episodes   8 | return  1832.49 | length  400.0 | height mean 0.081 max 0.114 | success 0.76 | action std 0.20 | SPS 662
+iter   28/976 | step    57344 | episodes   0                                    | height mean 0.085 max 0.100 | success 0.87 | action std 0.20 | SPS 663
+iter   29/976 | step    59392 | episodes   8 | return  1675.79 | length  400.0 | height mean 0.082 max 0.156 | success 0.69 | action std 0.20 | SPS 662
+iter   30/976 | step    61440 | episodes   8 | return  1746.17 | length  400.0 | height mean 0.082 max 0.114 | success 0.84 | action std 0.20 | SPS 662
+iter   31/976 | step    63488 | episodes   0                                    | height mean 0.081 max 0.097 | success 0.74 | action std 0.20 | SPS 662
+iter   32/976 | step    65536 | episodes   8 | return  1614.84 | length  400.0 | height mean 0.078 max 0.095 | success 0.58 | action std 0.20 | SPS 662
+iter   33/976 | step    67584 | episodes   8 | return  1634.59 | length  400.0 | height mean 0.082 max 0.115 | success 0.79 | action std 0.20 | SPS 661
+iter   34/976 | step    69632 | episodes   0                                    | height mean 0.081 max 0.096 | success 0.83 | action std 0.20 | SPS 661
+iter   35/976 | step    71680 | episodes   8 | return  1692.18 | length  400.0 | height mean 0.079 max 0.094 | success 0.56 | action std 0.20 | SPS 661
+iter   36/976 | step    73728 | episodes   8 | return  1450.11 | length  400.0 | height mean 0.081 max 0.114 | success 0.71 | action std 0.20 | SPS 660
+iter   37/976 | step    75776 | episodes   0                                    | height mean 0.081 max 0.095 | success 0.73 | action std 0.20 | SPS 661
+iter   38/976 | step    77824 | episodes   8 | return  1743.94 | length  400.0 | height mean 0.078 max 0.114 | success 0.56 | action std 0.20 | SPS 661
+iter   39/976 | step    79872 | episodes   0                                    | height mean 0.074 max 0.091 | success 0.26 | action std 0.20 | SPS 661
+iter   40/976 | step    81920 | episodes   8 | return   933.71 | length  400.0 | height mean 0.073 max 0.114 | success 0.45 | action std 0.20 | SPS 660
+iter   41/976 | step    83968 | episodes   8 | return  1336.37 | length  400.0 | height mean 0.074 max 0.114 | success 0.49 | action std 0.20 | SPS 660
+iter   42/976 | step    86016 | episodes   0                                    | height mean 0.076 max 0.101 | success 0.87 | action std 0.20 | SPS 661
+iter   43/976 | step    88064 | episodes   8 | return  1634.15 | length  400.0 | height mean 0.074 max 0.115 | success 0.55 | action std 0.20 | SPS 661
+iter   44/976 | step    90112 | episodes   8 | return  1347.07 | length  400.0 | height mean 0.077 max 0.114 | success 0.54 | action std 0.20 | SPS 661
+iter   45/976 | step    92160 | episodes   0                                    | height mean 0.077 max 0.094 | success 0.49 | action std 0.20 | SPS 662
+iter   46/976 | step    94208 | episodes   8 | return  1320.47 | length  400.0 | height mean 0.076 max 0.094 | success 0.52 | action std 0.20 | SPS 662
+iter   47/976 | step    96256 | episodes   8 | return  1417.75 | length  400.0 | height mean 0.078 max 0.143 | success 0.66 | action std 0.20 | SPS 662
+iter   48/976 | step    98304 | episodes   0                                    | height mean 0.078 max 0.105 | success 0.48 | action std 0.20 | SPS 663
+iter   49/976 | step   100352 | episodes   8 | return  1381.40 | length  400.0 | height mean 0.080 max 0.158 | success 0.47 | action std 0.20 | SPS 662
+iter   50/976 | step   102400 | episodes   8 | return  1469.55 | length  400.0 | height mean 0.085 max 0.099 | success 0.83 | action std 0.20 | SPS 662
+iter   51/976 | step   104448 | episodes   0                                    | height mean 0.081 max 0.114 | success 0.45 | action std 0.20 | SPS 663
+iter   52/976 | step   106496 | episodes   8 | return  1437.23 | length  400.0 | height mean 0.079 max 0.114 | success 0.57 | action std 0.20 | SPS 663
+iter   53/976 | step   108544 | episodes   0                                    | height mean 0.080 max 0.098 | success 0.58 | action std 0.20 | SPS 664
+iter   54/976 | step   110592 | episodes   8 | return  1350.07 | length  400.0 | height mean 0.080 max 0.115 | success 0.64 | action std 0.20 | SPS 663
+iter   55/976 | step   112640 | episodes   8 | return  1695.73 | length  400.0 | height mean 0.082 max 0.114 | success 0.81 | action std 0.20 | SPS 663
+iter   56/976 | step   114688 | episodes   0                                    | height mean 0.082 max 0.098 | success 0.78 | action std 0.20 | SPS 662
+iter   57/976 | step   116736 | episodes   8 | return  1619.52 | length  400.0 | height mean 0.077 max 0.115 | success 0.56 | action std 0.20 | SPS 662
+iter   58/976 | step   118784 | episodes   8 | return  1308.97 | length  400.0 | height mean 0.079 max 0.100 | success 0.46 | action std 0.20 | SPS 662
+iter   59/976 | step   120832 | episodes   0                                    | height mean 0.082 max 0.100 | success 0.83 | action std 0.20 | SPS 662
+iter   60/976 | step   122880 | episodes   8 | return  1651.88 | length  400.0 | height mean 0.079 max 0.134 | success 0.73 | action std 0.20 | SPS 663
+iter   61/976 | step   124928 | episodes   8 | return  1721.68 | length  400.0 | height mean 0.080 max 0.114 | success 0.93 | action std 0.20 | SPS 662
+Exported low_stand_best.onnx (344022 bytes), ONNX vs PyTorch max error 7.2e-07
+  new best smoothed return 1522.06 -> low_stand_best.onnx
+iter   62/976 | step   126976 | episodes   0                                    | height mean 0.077 max 0.099 | success 0.47 | action std 0.20 | SPS 652
+iter   63/976 | step   129024 | episodes   8 | return  1414.23 | length  400.0 | height mean 0.077 max 0.129 | success 0.65 | action std 0.20 | SPS 652
+iter   64/976 | step   131072 | episodes   0                                    | height mean 0.081 max 0.094 | success 0.90 | action std 0.20 | SPS 652
+iter   65/976 | step   133120 | episodes   8 | return  1612.83 | length  400.0 | height mean 0.079 max 0.114 | success 0.54 | action std 0.20 | SPS 652
+iter   66/976 | step   135168 | episodes   8 | return  1515.58 | length  400.0 | height mean 0.080 max 0.114 | success 0.62 | action std 0.20 | SPS 652
+iter   67/976 | step   137216 | episodes   0                                    | height mean 0.080 max 0.093 | success 0.63 | action std 0.20 | SPS 653
+iter   68/976 | step   139264 | episodes   8 | return  1402.77 | length  400.0 | height mean 0.080 max 0.099 | success 0.64 | action std 0.20 | SPS 653
+iter   69/976 | step   141312 | episodes   8 | return  1681.70 | length  400.0 | height mean 0.079 max 0.114 | success 0.82 | action std 0.20 | SPS 652
+iter   70/976 | step   143360 | episodes   0                                    | height mean 0.082 max 0.099 | success 0.87 | action std 0.20 | SPS 653
+iter   71/976 | step   145408 | episodes   8 | return  1707.02 | length  400.0 | height mean 0.076 max 0.114 | success 0.57 | action std 0.20 | SPS 653
+iter   72/976 | step   147456 | episodes   8 | return  1550.66 | length  400.0 | height mean 0.083 max 0.114 | success 0.85 | action std 0.20 | SPS 653
+iter   73/976 | step   149504 | episodes   0                                    | height mean 0.083 max 0.099 | success 0.72 | action std 0.20 | SPS 654
+iter   74/976 | step   151552 | episodes   8 | return  1657.07 | length  400.0 | height mean 0.081 max 0.100 | success 0.74 | action std 0.20 | SPS 654
+iter   75/976 | step   153600 | episodes   8 | return  1718.80 | length  400.0 | height mean 0.084 max 0.098 | success 0.98 | action std 0.20 | SPS 654
+iter   76/976 | step   155648 | episodes   0                                    | height mean 0.081 max 0.123 | success 0.76 | action std 0.20 | SPS 655
+iter   77/976 | step   157696 | episodes   8 | return  1738.37 | length  400.0 | height mean 0.082 max 0.114 | success 0.69 | action std 0.20 | SPS 655
+iter   78/976 | step   159744 | episodes   0                                    | height mean 0.085 max 0.098 | success 0.73 | action std 0.20 | SPS 655
+iter   79/976 | step   161792 | episodes   8 | return  1541.34 | length  400.0 | height mean 0.083 max 0.116 | success 0.61 | action std 0.20 | SPS 656
+iter   80/976 | step   163840 | episodes   8 | return  1668.48 | length  400.0 | height mean 0.079 max 0.099 | success 0.66 | action std 0.20 | SPS 656
+iter   81/976 | step   165888 | episodes   0                                    | height mean 0.079 max 0.102 | success 0.54 | action std 0.20 | SPS 656
+iter   82/976 | step   167936 | episodes   8 | return  1255.03 | length  400.0 | height mean 0.079 max 0.140 | success 0.57 | action std 0.20 | SPS 657
+iter   83/976 | step   169984 | episodes   8 | return  1579.22 | length  400.0 | height mean 0.084 max 0.114 | success 0.88 | action std 0.20 | SPS 657
+iter   84/976 | step   172032 | episodes   0                                    | height mean 0.083 max 0.105 | success 0.85 | action std 0.20 | SPS 657
+iter   85/976 | step   174080 | episodes   8 | return  1794.25 | length  400.0 | height mean 0.080 max 0.138 | success 0.55 | action std 0.20 | SPS 658
+iter   86/976 | step   176128 | episodes   8 | return  1454.88 | length  400.0 | height mean 0.082 max 0.115 | success 0.81 | action std 0.20 | SPS 657
+iter   87/976 | step   178176 | episodes   0                                    | height mean 0.082 max 0.107 | success 0.73 | action std 0.20 | SPS 658
+iter   88/976 | step   180224 | episodes   8 | return  1674.27 | length  400.0 | height mean 0.081 max 0.114 | success 0.70 | action std 0.20 | SPS 658
+iter   89/976 | step   182272 | episodes   0                                    | height mean 0.084 max 0.102 | success 0.89 | action std 0.20 | SPS 659
+iter   90/976 | step   184320 | episodes   8 | return  1579.18 | length  400.0 | height mean 0.083 max 0.114 | success 0.74 | action std 0.20 | SPS 659
+iter   91/976 | step   186368 | episodes   8 | return  1676.36 | length  400.0 | height mean 0.081 max 0.128 | success 0.75 | action std 0.20 | SPS 659
+iter   92/976 | step   188416 | episodes   0                                    | height mean 0.081 max 0.102 | success 0.82 | action std 0.20 | SPS 660
+iter   93/976 | step   190464 | episodes   8 | return  1574.28 | length  400.0 | height mean 0.081 max 0.134 | success 0.70 | action std 0.20 | SPS 660
+iter   94/976 | step   192512 | episodes   8 | return  1727.74 | length  400.0 | height mean 0.083 max 0.114 | success 0.84 | action std 0.20 | SPS 660
+iter   95/976 | step   194560 | episodes   0                                    | height mean 0.081 max 0.099 | success 0.80 | action std 0.20 | SPS 661
+iter   96/976 | step   196608 | episodes   8 | return  1618.15 | length  400.0 | height mean 0.082 max 0.114 | success 0.79 | action std 0.20 | SPS 661
+iter   97/976 | step   198656 | episodes   8 | return  1812.68 | length  400.0 | height mean 0.084 max 0.142 | success 0.91 | action std 0.20 | SPS 661
+Exported low_stand_best.onnx (344022 bytes), ONNX vs PyTorch max error 6.6e-07
+  new best smoothed return 1625.40 -> low_stand_best.onnx
+iter   98/976 | step   200704 | episodes   0                                    | height mean 0.082 max 0.096 | success 0.78 | action std 0.20 | SPS 657
+iter   99/976 | step   202752 | episodes   8 | return  1696.62 | length  400.0 | height mean 0.082 max 0.134 | success 0.74 | action std 0.20 | SPS 657
+iter  100/976 | step   204800 | episodes   8 | return  1733.10 | length  400.0 | height mean 0.085 max 0.096 | success 0.98 | action std 0.20 | SPS 657
+iter  101/976 | step   206848 | episodes   0                                    | height mean 0.083 max 0.114 | success 0.77 | action std 0.20 | SPS 658
+iter  102/976 | step   208896 | episodes   8 | return  1793.83 | length  400.0 | height mean 0.084 max 0.114 | success 0.82 | action std 0.20 | SPS 658
+iter  103/976 | step   210944 | episodes   0                                    | height mean 0.085 max 0.104 | success 0.91 | action std 0.20 | SPS 658
+iter  104/976 | step   212992 | episodes   8 | return  1737.20 | length  400.0 | height mean 0.080 max 0.141 | success 0.62 | action std 0.20 | SPS 658
+iter  105/976 | step   215040 | episodes   8 | return  1627.61 | length  400.0 | height mean 0.081 max 0.114 | success 0.77 | action std 0.20 | SPS 658
+iter  106/976 | step   217088 | episodes   0                                    | height mean 0.077 max 0.099 | success 0.67 | action std 0.20 | SPS 659
+iter  107/976 | step   219136 | episodes   8 | return  1384.27 | length  400.0 | height mean 0.080 max 0.114 | success 0.62 | action std 0.20 | SPS 659
+iter  108/976 | step   221184 | episodes   8 | return  1687.49 | length  400.0 | height mean 0.082 max 0.114 | success 0.88 | action std 0.20 | SPS 659
+iter  109/976 | step   223232 | episodes   0                                    | height mean 0.081 max 0.096 | success 0.80 | action std 0.20 | SPS 659
+iter  110/976 | step   225280 | episodes   8 | return  1644.60 | length  400.0 | height mean 0.080 max 0.114 | success 0.71 | action std 0.20 | SPS 659
+iter  111/976 | step   227328 | episodes   8 | return  1765.76 | length  400.0 | height mean 0.084 max 0.114 | success 0.95 | action std 0.20 | SPS 659
+iter  112/976 | step   229376 | episodes   0                                    | height mean 0.080 max 0.130 | success 0.64 | action std 0.20 | SPS 660
+iter  113/976 | step   231424 | episodes   8 | return  1578.24 | length  400.0 | height mean 0.080 max 0.147 | success 0.65 | action std 0.20 | SPS 660
+iter  114/976 | step   233472 | episodes   0                                    | height mean 0.082 max 0.096 | success 0.87 | action std 0.20 | SPS 660
+iter  115/976 | step   235520 | episodes   8 | return  1544.02 | length  400.0 | height mean 0.081 max 0.098 | success 0.68 | action std 0.20 | SPS 660
+iter  116/976 | step   237568 | episodes   8 | return  1700.98 | length  400.0 | height mean 0.081 max 0.116 | success 0.73 | action std 0.20 | SPS 660
+iter  117/976 | step   239616 | episodes   0                                    | height mean 0.083 max 0.092 | success 0.94 | action std 0.20 | SPS 660
+iter  118/976 | step   241664 | episodes   8 | return  1679.57 | length  400.0 | height mean 0.080 max 0.140 | success 0.72 | action std 0.20 | SPS 660
+iter  119/976 | step   243712 | episodes   8 | return  1730.06 | length  400.0 | height mean 0.080 max 0.114 | success 0.80 | action std 0.20 | SPS 660
+iter  120/976 | step   245760 | episodes   0                                    | height mean 0.082 max 0.092 | success 0.95 | action std 0.20 | SPS 660
+iter  121/976 | step   247808 | episodes   8 | return  1742.36 | length  400.0 | height mean 0.080 max 0.127 | success 0.57 | action std 0.20 | SPS 660
+iter  122/976 | step   249856 | episodes   8 | return  1572.78 | length  400.0 | height mean 0.081 max 0.114 | success 0.84 | action std 0.20 | SPS 660
+iter  123/976 | step   251904 | episodes   0                                    | height mean 0.082 max 0.093 | success 0.64 | action std 0.20 | SPS 660
+iter  124/976 | step   253952 | episodes   8 | return  1560.57 | length  400.0 | height mean 0.079 max 0.099 | success 0.57 | action std 0.20 | SPS 660
+iter  125/976 | step   256000 | episodes   8 | return  1515.50 | length  400.0 | height mean 0.083 max 0.102 | success 0.92 | action std 0.20 | SPS 660
+iter  126/976 | step   258048 | episodes   0                                    | height mean 0.082 max 0.114 | success 0.76 | action std 0.20 | SPS 660
+iter  127/976 | step   260096 | episodes   8 | return  1775.71 | length  400.0 | height mean 0.082 max 0.114 | success 0.80 | action std 0.20 | SPS 660
+iter  128/976 | step   262144 | episodes   0                                    | height mean 0.084 max 0.098 | success 0.99 | action std 0.20 | SPS 660
+iter  129/976 | step   264192 | episodes   8 | return  1786.22 | length  400.0 | height mean 0.082 max 0.114 | success 0.68 | action std 0.20 | SPS 660
+iter  130/976 | step   266240 | episodes   8 | return  1707.15 | length  400.0 | height mean 0.080 max 0.114 | success 0.78 | action std 0.20 | SPS 660
+iter  131/976 | step   268288 | episodes   0                                    | height mean 0.082 max 0.100 | success 0.77 | action std 0.20 | SPS 661
+iter  132/976 | step   270336 | episodes   8 | return  1533.29 | length  400.0 | height mean 0.079 max 0.156 | success 0.48 | action std 0.20 | SPS 661
+iter  133/976 | step   272384 | episodes   8 | return  1461.43 | length  400.0 | height mean 0.082 max 0.114 | success 0.78 | action std 0.20 | SPS 661
+iter  134/976 | step   274432 | episodes   0                                    | height mean 0.084 max 0.095 | success 0.96 | action std 0.20 | SPS 661
+iter  135/976 | step   276480 | episodes   8 | return  1813.44 | length  400.0 | height mean 0.081 max 0.114 | success 0.73 | action std 0.20 | SPS 661
+iter  136/976 | step   278528 | episodes   8 | return  1735.84 | length  400.0 | height mean 0.083 max 0.093 | success 0.94 | action std 0.20 | SPS 660
+iter  137/976 | step   280576 | episodes   0                                    | height mean 0.080 max 0.092 | success 0.49 | action std 0.20 | SPS 660
+iter  138/976 | step   282624 | episodes   8 | return  1424.68 | length  400.0 | height mean 0.078 max 0.114 | success 0.58 | action std 0.20 | SPS 660
+iter  139/976 | step   284672 | episodes   0                                    | height mean 0.083 max 0.092 | success 0.87 | action std 0.20 | SPS 660
+iter  140/976 | step   286720 | episodes   8 | return  1541.75 | length  400.0 | height mean 0.080 max 0.092 | success 0.52 | action std 0.20 | SPS 660
+iter  141/976 | step   288768 | episodes   8 | return  1562.50 | length  400.0 | height mean 0.080 max 0.091 | success 0.65 | action std 0.20 | SPS 660
+iter  142/976 | step   290816 | episodes   0                                    | height mean 0.083 max 0.093 | success 0.86 | action std 0.20 | SPS 660
+iter  143/976 | step   292864 | episodes   8 | return  1563.74 | length  400.0 | height mean 0.080 max 0.092 | success 0.51 | action std 0.20 | SPS 660
+iter  144/976 | step   294912 | episodes   8 | return  1520.38 | length  400.0 | height mean 0.080 max 0.146 | success 0.71 | action std 0.20 | SPS 660
+iter  145/976 | step   296960 | episodes   0                                    | height mean 0.083 max 0.094 | success 0.65 | action std 0.20 | SPS 660
+iter  146/976 | step   299008 | episodes   8 | return  1454.28 | length  400.0 | height mean 0.083 max 0.114 | success 0.87 | action std 0.20 | SPS 660
+iter  147/976 | step   301056 | episodes   8 | return  1873.42 | length  400.0 | height mean 0.084 max 0.151 | success 0.87 | action std 0.20 | SPS 660
+iter  148/976 | step   303104 | episodes   0                                    | height mean 0.085 max 0.096 | success 0.85 | action std 0.20 | SPS 660
+iter  149/976 | step   305152 | episodes   8 | return  1729.82 | length  400.0 | height mean 0.083 max 0.114 | success 0.76 | action std 0.20 | SPS 660
+iter  150/976 | step   307200 | episodes   8 | return  1755.72 | length  400.0 | height mean 0.085 max 0.097 | success 1.00 | action std 0.20 | SPS 660
+iter  151/976 | step   309248 | episodes   0                                    | height mean 0.080 max 0.153 | success 0.59 | action std 0.20 | SPS 660
+iter  152/976 | step   311296 | episodes   8 | return  1596.57 | length  400.0 | height mean 0.081 max 0.098 | success 0.70 | action std 0.20 | SPS 660
+iter  153/976 | step   313344 | episodes   0                                    | height mean 0.085 max 0.096 | success 0.92 | action std 0.20 | SPS 660
+iter  154/976 | step   315392 | episodes   8 | return  1640.35 | length  400.0 | height mean 0.084 max 0.114 | success 0.82 | action std 0.20 | SPS 660
+iter  155/976 | step   317440 | episodes   8 | return  1824.41 | length  400.0 | height mean 0.083 max 0.114 | success 0.83 | action std 0.20 | SPS 660
+iter  156/976 | step   319488 | episodes   0                                    | height mean 0.085 max 0.098 | success 0.84 | action std 0.20 | SPS 660
+iter  157/976 | step   321536 | episodes   8 | return  1707.89 | length  400.0 | height mean 0.080 max 0.150 | success 0.53 | action std 0.20 | SPS 660
+iter  158/976 | step   323584 | episodes   8 | return  1476.39 | length  400.0 | height mean 0.082 max 0.150 | success 0.79 | action std 0.20 | SPS 660
+iter  159/976 | step   325632 | episodes   0                                    | height mean 0.083 max 0.098 | success 0.84 | action std 0.20 | SPS 660
+iter  160/976 | step   327680 | episodes   8 | return  1647.52 | length  400.0 | height mean 0.083 max 0.167 | success 0.65 | action std 0.20 | SPS 657
+iter  161/976 | step   329728 | episodes   8 | return  1604.18 | length  400.0 | height mean 0.086 max 0.115 | success 0.86 | action std 0.20 | SPS 654
+iter  162/976 | step   331776 | episodes   0                                    | height mean 0.084 max 0.100 | success 0.87 | action std 0.20 | SPS 652
+iter  163/976 | step   333824 | episodes   8 | return  1828.63 | length  400.0 | height mean 0.083 max 0.114 | success 0.73 | action std 0.20 | SPS 649
+iter  164/976 | step   335872 | episodes   0                                    | height mean 0.087 max 0.102 | success 0.86 | action std 0.20 | SPS 646
+iter  165/976 | step   337920 | episodes   8 | return  1648.15 | length  400.0 | height mean 0.083 max 0.098 | success 0.57 | action std 0.20 | SPS 643
+iter  166/976 | step   339968 | episodes   8 | return  1624.44 | length  400.0 | height mean 0.083 max 0.104 | success 0.73 | action std 0.20 | SPS 643
+iter  167/976 | step   342016 | episodes   0                                    | height mean 0.085 max 0.099 | success 0.71 | action std 0.20 | SPS 643
+iter  168/976 | step   344064 | episodes   8 | return  1552.17 | length  400.0 | height mean 0.083 max 0.114 | success 0.72 | action std 0.20 | SPS 643
+iter  169/976 | step   346112 | episodes   8 | return  1766.86 | length  400.0 | height mean 0.084 max 0.114 | success 0.83 | action std 0.20 | SPS 643
+iter  170/976 | step   348160 | episodes   0                                    | height mean 0.087 max 0.098 | success 0.92 | action std 0.20 | SPS 642
+iter  171/976 | step   350208 | episodes   8 | return  1801.54 | length  400.0 | height mean 0.083 max 0.098 | success 0.49 | action std 0.20 | SPS 639
+iter  172/976 | step   352256 | episodes   8 | return  1243.58 | length  400.0 | height mean 0.083 max 0.098 | success 0.37 | action std 0.20 | SPS 636
+iter  173/976 | step   354304 | episodes   0                                    | height mean 0.080 max 0.098 | success 0.78 | action std 0.20 | SPS 634
+iter  174/976 | step   356352 | episodes   8 | return  1628.27 | length  400.0 | height mean 0.080 max 0.114 | success 0.69 | action std 0.20 | SPS 633
+iter  175/976 | step   358400 | episodes   8 | return  1541.00 | length  400.0 | height mean 0.085 max 0.127 | success 0.80 | action std 0.20 | SPS 632
+iter  176/976 | step   360448 | episodes   0                                    | height mean 0.078 max 0.114 | success 0.48 | action std 0.20 | SPS 633
+iter  177/976 | step   362496 | episodes   8 | return  1430.51 | length  400.0 | height mean 0.083 max 0.145 | success 0.61 | action std 0.20 | SPS 632
+iter  178/976 | step   364544 | episodes   0                                    | height mean 0.087 max 0.099 | success 0.97 | action std 0.20 | SPS 630
+iter  179/976 | step   366592 | episodes   8 | return  1717.73 | length  400.0 | height mean 0.081 max 0.114 | success 0.65 | action std 0.20 | SPS 628
+iter  180/976 | step   368640 | episodes   8 | return  1590.17 | length  400.0 | height mean 0.082 max 0.114 | success 0.77 | action std 0.20 | SPS 626
+iter  181/976 | step   370688 | episodes   0                                    | height mean 0.083 max 0.100 | success 0.88 | action std 0.20 | SPS 623
+iter  182/976 | step   372736 | episodes   8 | return  1691.80 | length  400.0 | height mean 0.082 max 0.115 | success 0.72 | action std 0.20 | SPS 621
+iter  183/976 | step   374784 | episodes   8 | return  1708.47 | length  400.0 | height mean 0.080 max 0.139 | success 0.76 | action std 0.20 | SPS 621
+iter  184/976 | step   376832 | episodes   0                                    | height mean 0.084 max 0.101 | success 0.77 | action std 0.20 | SPS 621
+iter  185/976 | step   378880 | episodes   8 | return  1593.61 | length  400.0 | height mean 0.080 max 0.098 | success 0.66 | action std 0.20 | SPS 621
+iter  186/976 | step   380928 | episodes   8 | return  1651.70 | length  400.0 | height mean 0.086 max 0.114 | success 0.94 | action std 0.20 | SPS 621
+iter  187/976 | step   382976 | episodes   0                                    | height mean 0.086 max 0.101 | success 0.83 | action std 0.20 | SPS 621
+iter  188/976 | step   385024 | episodes   8 | return  1857.36 | length  400.0 | height mean 0.083 max 0.114 | success 0.85 | action std 0.20 | SPS 621
+iter  189/976 | step   387072 | episodes   0                                    | height mean 0.086 max 0.100 | success 0.97 | action std 0.20 | SPS 622
+iter  190/976 | step   389120 | episodes   8 | return  1826.38 | length  400.0 | height mean 0.082 max 0.114 | success 0.78 | action std 0.20 | SPS 622
+iter  191/976 | step   391168 | episodes   8 | return  1801.49 | length  400.0 | height mean 0.081 max 0.114 | success 0.72 | action std 0.20 | SPS 622
+iter  192/976 | step   393216 | episodes   0                                    | height mean 0.085 max 0.093 | success 0.89 | action std 0.20 | SPS 622
+iter  193/976 | step   395264 | episodes   8 | return  1609.68 | length  400.0 | height mean 0.080 max 0.108 | success 0.73 | action std 0.20 | SPS 622
+iter  194/976 | step   397312 | episodes   8 | return  1746.23 | length  400.0 | height mean 0.085 max 0.142 | success 0.82 | action std 0.20 | SPS 622
+iter  195/976 | step   399360 | episodes   0                                    | height mean 0.085 max 0.100 | success 0.87 | action std 0.20 | SPS 622
+iter  196/976 | step   401408 | episodes   8 | return  1738.75 | length  400.0 | height mean 0.082 max 0.095 | success 0.80 | action std 0.20 | SPS 622
+iter  197/976 | step   403456 | episodes   8 | return  1838.74 | length  400.0 | height mean 0.086 max 0.096 | success 0.88 | action std 0.20 | SPS 622
+Exported low_stand_best.onnx (344022 bytes), ONNX vs PyTorch max error 7.2e-07
+  new best smoothed return 1701.91 -> low_stand_best.onnx
+iter  198/976 | step   405504 | episodes   0                                    | height mean 0.086 max 0.105 | success 0.70 | action std 0.20 | SPS 618
+iter  199/976 | step   407552 | episodes   8 | return  1670.88 | length  400.0 | height mean 0.084 max 0.114 | success 0.78 | action std 0.20 | SPS 618
+iter  200/976 | step   409600 | episodes   8 | return  1727.83 | length  400.0 | height mean 0.084 max 0.100 | success 0.92 | action std 0.20 | SPS 617
+iter  201/976 | step   411648 | episodes   0                                    | height mean 0.080 max 0.097 | success 0.65 | action std 0.20 | SPS 615
+iter  202/976 | step   413696 | episodes   8 | return  1610.78 | length  400.0 | height mean 0.083 max 0.105 | success 0.76 | action std 0.20 | SPS 613
+iter  203/976 | step   415744 | episodes   0                                    | height mean 0.084 max 0.098 | success 1.00 | action std 0.20 | SPS 613
+iter  204/976 | step   417792 | episodes   8 | return  1862.71 | length  400.0 | height mean 0.079 max 0.114 | success 0.64 | action std 0.20 | SPS 612
+iter  205/976 | step   419840 | episodes   8 | return  1643.22 | length  400.0 | height mean 0.083 max 0.101 | success 0.77 | action std 0.20 | SPS 608
+iter  206/976 | step   421888 | episodes   0                                    | height mean 0.084 max 0.096 | success 0.90 | action std 0.20 | SPS 607
+iter  207/976 | step   423936 | episodes   8 | return  1730.02 | length  400.0 | height mean 0.079 max 0.097 | success 0.63 | action std 0.20 | SPS 606
+iter  208/976 | step   425984 | episodes   8 | return  1571.65 | length  400.0 | height mean 0.081 max 0.094 | success 0.76 | action std 0.20 | SPS 605
+iter  209/976 | step   428032 | episodes   0                                    | height mean 0.082 max 0.104 | success 0.85 | action std 0.20 | SPS 603
+iter  210/976 | step   430080 | episodes   8 | return  1671.69 | length  400.0 | height mean 0.080 max 0.115 | success 0.74 | action std 0.20 | SPS 602
+iter  211/976 | step   432128 | episodes   8 | return  1584.84 | length  400.0 | height mean 0.079 max 0.142 | success 0.82 | action std 0.20 | SPS 601
+iter  212/976 | step   434176 | episodes   0                                    | height mean 0.081 max 0.104 | success 0.77 | action std 0.20 | SPS 601
+iter  213/976 | step   436224 | episodes   8 | return  1720.73 | length  400.0 | height mean 0.081 max 0.100 | success 0.75 | action std 0.20 | SPS 601
+iter  214/976 | step   438272 | episodes   0                                    | height mean 0.084 max 0.095 | success 0.98 | action std 0.20 | SPS 601
+iter  215/976 | step   440320 | episodes   8 | return  1756.45 | length  400.0 | height mean 0.080 max 0.097 | success 0.68 | action std 0.20 | SPS 601
+iter  216/976 | step   442368 | episodes   8 | return  1709.26 | length  400.0 | height mean 0.084 max 0.114 | success 0.76 | action std 0.20 | SPS 601
+iter  217/976 | step   444416 | episodes   0                                    | height mean 0.085 max 0.094 | success 0.87 | action std 0.20 | SPS 601
+iter  218/976 | step   446464 | episodes   8 | return  1681.02 | length  400.0 | height mean 0.084 max 0.158 | success 0.79 | action std 0.20 | SPS 601
+make: *** [Makefile:64: train] Error 137

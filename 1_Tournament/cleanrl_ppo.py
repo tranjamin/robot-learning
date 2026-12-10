@@ -15,6 +15,7 @@
 #   python cleanrl_ppo.py --env-id T1/LowStand-v0 --num-envs 8 --total-timesteps 500000 --onnx-out low_stand.onnx
 #   python cleanrl_ppo.py --env-id T1/HighForward-v0 --num-envs 8 --num-steps 64 --total-timesteps 120000 --onnx-out high_forward.onnx
 #   tensorboard --logdir runs        (or: make tensorboard)
+import copy
 import os
 import random
 import time
@@ -84,6 +85,29 @@ class Args:
     """the maximum norm for the gradient clipping"""
     target_kl: float = None
     """the target KL divergence threshold"""
+    hidden_size: int = 64
+    """width of the two hidden layers of the actor and the critic (64 = original CleanRL)"""
+    init_logstd: float = 0.0
+    """initial log of the exploration std (0.0 = std 1.0; -1.0 = std 0.37, gentler for joint control)"""
+
+    # Plateau detection ("stuck"): watch a smoothed episodic return; if it has not beaten its best by
+    # plateau_tol (relative) for plateau_window iterations, add plateau_boost to the exploration log-std
+    # (compensate). After plateau_max_boosts boosts with still no improvement, stop training early.
+    # The best policy so far is always exported to <onnx_out stem>_best.onnx.
+    init_from: str = None
+    """warm start: a .cleanrl_model of an earlier run (its .obs_rms.pt next to it is loaded too)"""
+    reset_logstd: bool = True
+    """with --init-from: set the exploration std back to init_logstd (a new curriculum stage needs exploring)"""
+    plateau_window: int = 0
+    """iterations without improvement that count as stuck (0 = off)"""
+    plateau_tol: float = 0.02
+    """relative improvement of the smoothed return that counts as progress"""
+    plateau_warmup: int = 50
+    """iterations before plateau detection starts"""
+    plateau_boost: float = 0.3
+    """added to the exploration log-std when stuck (0.3 = std x1.35), capped at std 1.0"""
+    plateau_max_boosts: int = 3
+    """stuck again after this many boosts -> stop early"""
 
     # to be filled in runtime
     batch_size: int = 0
@@ -120,23 +144,23 @@ def layer_init(layer, std=np.sqrt(2), bias_const=0.0):
 
 
 class Agent(nn.Module):
-    def __init__(self, envs):
+    def __init__(self, envs, hidden=64, init_logstd=0.0):
         super().__init__()
         self.critic = nn.Sequential(
-            layer_init(nn.Linear(np.array(envs.single_observation_space.shape).prod(), 64)),
+            layer_init(nn.Linear(np.array(envs.single_observation_space.shape).prod(), hidden)),
             nn.Tanh(),
-            layer_init(nn.Linear(64, 64)),
+            layer_init(nn.Linear(hidden, hidden)),
             nn.Tanh(),
-            layer_init(nn.Linear(64, 1), std=1.0),
+            layer_init(nn.Linear(hidden, 1), std=1.0),
         )
         self.actor_mean = nn.Sequential(
-            layer_init(nn.Linear(np.array(envs.single_observation_space.shape).prod(), 64)),
+            layer_init(nn.Linear(np.array(envs.single_observation_space.shape).prod(), hidden)),
             nn.Tanh(),
-            layer_init(nn.Linear(64, 64)),
+            layer_init(nn.Linear(hidden, hidden)),
             nn.Tanh(),
-            layer_init(nn.Linear(64, np.prod(envs.single_action_space.shape)), std=0.01),
+            layer_init(nn.Linear(hidden, np.prod(envs.single_action_space.shape)), std=0.01),
         )
-        self.actor_logstd = nn.Parameter(torch.zeros(1, np.prod(envs.single_action_space.shape)))
+        self.actor_logstd = nn.Parameter(torch.full((1, int(np.prod(envs.single_action_space.shape))), float(init_logstd)))
 
     def get_value(self, x):
         return self.critic(x)
@@ -179,8 +203,47 @@ if __name__ == "__main__":
     )
     assert isinstance(envs.single_action_space, gym.spaces.Box), "only continuous action space is supported"
 
-    agent = Agent(envs).to(device)
+    agent = Agent(envs, args.hidden_size, args.init_logstd).to(device)
+    try:  # the task may say what a fresh network should output at first (t1_envs.JointTargetAction.init_action)
+        init_action = gym.make(args.env_id).get_wrapper_attr("init_action")
+    except AttributeError:
+        init_action = None
+    if init_action is not None and not args.init_from:
+        with torch.no_grad():
+            agent.actor_mean[-1].bias.copy_(torch.as_tensor(init_action, dtype=torch.float32))
+        print("actor output starts at the task's init_action", flush=True)
+    if args.init_from:  # warm start from an earlier stage: network weights + observation statistics
+        loaded, own = torch.load(args.init_from, map_location=device), agent.state_dict()
+        for k, v in loaded.items():  # same shapes: copy; different (e.g. 14 -> 15 outputs): copy the overlap
+            if own[k].shape == v.shape:
+                own[k] = v
+            else:
+                sl = tuple(slice(0, min(x, y)) for x, y in zip(own[k].shape, v.shape))
+                own[k][sl] = v[sl]
+                print(f"  {k}: {tuple(v.shape)} -> {tuple(own[k].shape)} (overlap copied, rest fresh)")
+        agent.load_state_dict(own)
+        try:  # start values for outputs the loaded network did not have (t1_envs.GatedWalkerAction: the switch)
+            for i, b in gym.make(args.env_id).get_wrapper_attr("extra_output_bias").items():
+                if i >= loaded["actor_mean.4.bias"].shape[0]:
+                    with torch.no_grad():
+                        agent.actor_mean[-1].bias[i] = b
+                        agent.actor_mean[-1].weight[i] *= 0.1
+        except AttributeError:
+            pass
+        rms_path = args.init_from.replace(".cleanrl_model", ".obs_rms.pt")
+        if os.path.exists(rms_path):
+            envs.set_attr("obs_rms", torch.load(rms_path, weights_only=False))
+        else:
+            print(f"WARNING: {rms_path} not found, observation statistics start fresh")
+        if args.reset_logstd:
+            with torch.no_grad():
+                agent.actor_logstd.fill_(args.init_logstd)
+        print(f"warm start from {args.init_from}", flush=True)
     optimizer = optim.Adam(agent.parameters(), lr=args.learning_rate, eps=1e-5)
+
+    def save_checkpoint(path):  # network weights + the observation statistics of env 0 (needed to warm-start)
+        torch.save(agent.state_dict(), path)
+        torch.save(envs.get_attr("obs_rms")[0], path.replace(".cleanrl_model", ".obs_rms.pt"))
 
     # ALGO Logic: Storage setup
     obs = torch.zeros((args.num_steps, args.num_envs) + envs.single_observation_space.shape).to(device)
@@ -197,6 +260,41 @@ if __name__ == "__main__":
     next_obs = torch.Tensor(next_obs).to(device)
     next_done = torch.zeros(args.num_envs).to(device)
 
+    from export_submission import export_policy
+
+    def export_onnx(path):  # T1: deterministic policy for the race: normalise -> actor mean -> clip -> scale
+        rms = envs.get_attr("obs_rms")[0]  # the observation statistics of env 0
+        try:  # the action wrapper's scaling (t1_envs.JointTargetAction / CommandAction) goes into the network
+            scale = torch.tensor(gym.make(args.env_id).get_wrapper_attr("deploy_scale"), dtype=torch.float32)
+        except AttributeError:
+            scale = torch.tensor(1.0)
+
+        class Deployed(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.actor_mean = copy.deepcopy(agent.actor_mean).cpu()
+                self.register_buffer("mean", torch.tensor(rms.mean, dtype=torch.float32))
+                self.register_buffer("std", torch.tensor(np.sqrt(rms.var + 1e-8), dtype=torch.float32))
+                self.register_buffer("scale", scale)
+
+            def forward(self, obs):
+                x = torch.clamp((obs - self.mean) / self.std, -10.0, 10.0)
+                return self.scale * torch.clamp(self.actor_mean(x), -1.0, 1.0)
+
+        obs_dim, act_dim = envs.single_observation_space.shape[0], envs.single_action_space.shape[0]
+        module = Deployed().eval()
+        try:  # the task may wrap the network into a bigger deployed policy (t1_envs.GatedWalkerAction: + base_walker)
+            make_deployed = gym.make(args.env_id).get_wrapper_attr("make_deployed")
+        except AttributeError:
+            make_deployed = None
+        if make_deployed is not None:
+            module.register_buffer("scale", torch.tensor(1.0))      # the wrapper applies its own scale
+            module = make_deployed(module).eval()
+        export_policy(module, path, obs_dim=obs_dim, act_dim=getattr(module, "act_dim", act_dim))
+
+    best_path = (os.path.splitext(args.onnx_out)[0] + "_best.onnx") if args.onnx_out else None
+    ema_return, best_ema, since_best, boosts, last_best_export = None, -np.inf, 0, 0, -np.inf
+
     for iteration in range(1, args.num_iterations + 1):
         # Annealing the rate if instructed to do so.
         if args.anneal_lr:
@@ -205,6 +303,8 @@ if __name__ == "__main__":
             optimizer.param_groups[0]["lr"] = lrnow
 
         ep_returns, ep_lengths = [], []  # T1
+        successes = []  # stage success (sitting / standing) each step, if the env reports it
+        heights = []  # trunk height (m) seen this iteration, if the env reports it (low-level tasks)
         for step in range(0, args.num_steps):
             global_step += args.num_envs
             obs[step] = next_obs
@@ -222,6 +322,12 @@ if __name__ == "__main__":
             next_done = np.logical_or(terminations, truncations)
             rewards[step] = torch.tensor(reward).to(device).view(-1)
             next_obs, next_done = torch.Tensor(next_obs).to(device), torch.Tensor(next_done).to(device)
+
+            if "height_m" in infos:  # the low-level env reports the trunk height every step
+                mask = np.asarray(infos.get("_height_m", np.ones(args.num_envs, dtype=bool)), dtype=bool)
+                heights.extend(np.asarray(infos["height_m"], dtype=float)[mask].tolist())
+            if "stage_success" in infos:
+                successes.extend(np.asarray(infos["stage_success"], dtype=float).tolist())
 
             if "final_info" in infos and "episode" in infos["final_info"]:  # T1: gymnasium 1.x info layout
                 final = infos["final_info"]
@@ -305,6 +411,7 @@ if __name__ == "__main__":
                 loss.backward()
                 nn.utils.clip_grad_norm_(agent.parameters(), args.max_grad_norm)
                 optimizer.step()
+                agent.actor_logstd.data.clamp_(max=0.0)   # exploration noise never above std 1.0 (an entropy bonus can otherwise blow it up)
 
             if args.target_kl is not None and approx_kl > args.target_kl:
                 break
@@ -325,38 +432,56 @@ if __name__ == "__main__":
         sps = int(global_step / (time.time() - start_time))  # T1: one line per iteration
         ep = (f"episodes {len(ep_returns):3d} | return {np.mean(ep_returns):8.2f} | length {np.mean(ep_lengths):6.1f}"
               if ep_returns else "episodes   0" + " " * 35)
-        print(f"iter {iteration:4d}/{args.num_iterations} | step {global_step:8d} | {ep} | "
+        h = f"height mean {np.mean(heights):.3f} max {np.max(heights):.3f}" if heights else "height n/a"
+        if heights:
+            writer.add_scalar("charts/height_mean", np.mean(heights), global_step)
+            writer.add_scalar("charts/height_max", np.max(heights), global_step)
+        if successes:
+            h += f" | success {np.mean(successes):.2f}"
+            writer.add_scalar("charts/stage_success", np.mean(successes), global_step)
+        print(f"iter {iteration:4d}/{args.num_iterations} | step {global_step:8d} | {ep} | {h} | "
               f"action std {agent.actor_logstd.exp().mean().item():.2f} | SPS {sps}", flush=True)
         writer.add_scalar("charts/SPS", int(global_step / (time.time() - start_time)), global_step)
 
+        # Plateau detection / compensation / early stop
+        if ep_returns:
+            r = float(np.mean(ep_returns))
+            ema_return = r if ema_return is None else 0.9 * ema_return + 0.1 * r
+            writer.add_scalar("charts/return_ema", ema_return, global_step)
+        if args.plateau_window > 0 and ema_return is not None and iteration > args.plateau_warmup:
+            if ema_return > best_ema + args.plateau_tol * max(abs(best_ema), 1.0) or best_ema == -np.inf:
+                best_ema, since_best = ema_return, 0
+                if best_path and iteration - last_best_export >= 20:   # do not export every iteration
+                    export_onnx(best_path)
+                    save_checkpoint(f"runs/{run_name}/best.cleanrl_model")
+                    last_best_export = iteration
+                    print(f"  new best smoothed return {best_ema:.2f} -> {best_path}", flush=True)
+            else:
+                since_best += 1
+            if since_best >= args.plateau_window:
+                if boosts >= args.plateau_max_boosts:
+                    print(f"STUCK: no progress for {since_best} iterations after {boosts} exploration boosts "
+                          f"(best smoothed return {best_ema:.2f}); stopping early.", flush=True)
+                    writer.add_text("plateau", f"stopped early at iteration {iteration}", global_step)
+                    break
+                boosts += 1
+                since_best = 0
+                with torch.no_grad():
+                    agent.actor_logstd.add_(args.plateau_boost).clamp_(max=0.0)
+                print(f"STUCK: no progress for {args.plateau_window} iterations -> boost {boosts}/"
+                      f"{args.plateau_max_boosts}: exploration std now {agent.actor_logstd.exp().mean().item():.2f}",
+                      flush=True)
+                writer.add_scalar("charts/plateau_boosts", boosts, global_step)
+
     if args.save_model:
         model_path = f"runs/{run_name}/{args.exp_name}.cleanrl_model"
-        torch.save(agent.state_dict(), model_path)
+        save_checkpoint(model_path)
         print(f"model saved to {model_path}")
 
-    if args.onnx_out:  # T1: deterministic policy for the race: normalise -> actor mean -> clip -> scale
-        from export_submission import export_policy
-
-        rms = envs.get_attr("obs_rms")[0]  # the observation statistics of env 0
-        try:  # the action wrapper's scaling (t1_envs.JointTargetAction / CommandAction) goes into the network
-            scale = torch.tensor(gym.make(args.env_id).get_wrapper_attr("deploy_scale"), dtype=torch.float32)
-        except AttributeError:
-            scale = torch.tensor(1.0)
-
-        class Deployed(nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.actor_mean = agent.actor_mean.cpu()
-                self.register_buffer("mean", torch.tensor(rms.mean, dtype=torch.float32))
-                self.register_buffer("std", torch.tensor(np.sqrt(rms.var + 1e-8), dtype=torch.float32))
-                self.register_buffer("scale", scale)
-
-            def forward(self, obs):
-                x = torch.clamp((obs - self.mean) / self.std, -10.0, 10.0)
-                return self.scale * torch.clamp(self.actor_mean(x), -1.0, 1.0)
-
-        obs_dim, act_dim = envs.single_observation_space.shape[0], envs.single_action_space.shape[0]
-        export_policy(Deployed().eval(), args.onnx_out, obs_dim=obs_dim, act_dim=act_dim)
+    if args.onnx_out:
+        export_onnx(args.onnx_out)
+        if best_path and os.path.exists(best_path):
+            print(f"best policy (by smoothed return {best_ema:.2f}) is in {best_path}")
 
     envs.close()
     writer.close()

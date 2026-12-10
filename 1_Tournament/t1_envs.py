@@ -23,6 +23,7 @@ fall and stays up on the course, and a high level that races the whole track: th
 from typing import Any
 
 import gymnasium as gym
+import mujoco
 import numpy as np
 import enum
 from torch.utils.tensorboard import SummaryWriter
@@ -78,16 +79,31 @@ HIGH_OBS_NAMES = ["progress_rem", "lat_err", "yaw_err", "in_washboard", "in_hill
 HIGH_ACTION_NAMES = ["a0 -> vx = 0.5 + 1.0 a0 (m/s)", "a1 -> vy = 0.5 a1 (m/s)", "a2 -> wz = 2.5 a2 (rad/s)"]
 
 
+# ------------------------------------------------------------------------------- logging helper (low level)
+def _log_scalars(writer, tag, values, step, every=1):
+    """Log a dict of scalars as `tag/key` into the run's single event file. Unlike `add_scalars`
+    (one event file per key on every call, very slow), this is cheap. `every` throttles it."""
+    if writer is None or step % every != 0:
+        return
+    for key, value in values.items():
+        if value is not None:
+            writer.add_scalar(f"{tag}/{key}", float(value), step)
+
+
 # ------------------------------------------------------------------------------- action wrappers
 class JointTargetAction(gym.ActionWrapper):
     """Low level: network output a in [-1, 1]^14 -> joint targets `scale * a` (rad, relative to the
     standing pose). The env accepts [-12, 12] rad; a small range is much easier to explore.
     `deploy_scale` tells cleanrl_ppo.py to put the same scaling into the exported low.onnx."""
 
-    def __init__(self, env, scale=0.3):
+    def __init__(self, env, scale=0.3, init_action=None):
         super().__init__(env)
         self.deploy_scale = np.full(14, scale, np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (14,), np.float32)
+        # What a fresh network should output at first (rad); cleanrl_ppo.py puts it into the last layer's bias.
+        # Only a starting point: the meaning of the action does not change.
+        self.init_action = None if init_action is None else np.clip(
+            np.asarray(init_action, np.float32) / self.deploy_scale, -0.9, 0.9)
 
     def action(self, a):
         return self.deploy_scale * np.clip(a, -1.0, 1.0)
@@ -129,112 +145,184 @@ class ForwardSpeedReward(gym.Wrapper):
         reward = -4.0 * abs(info["speed"] - info["target"]) - (2.0 if info["fallen"] else 0.0)
         return obs, float(reward), term, trunc, info
 
+# Sitting crouch from env_lowlevel.SIT_POSE, as an offset from the standing pose (= what obs[6:20] reads when sitting)
+SIT_OFFSET = np.array([0.0, 0.09, -0.07, 1.05, -0.45, 0.15, 1.25, 0.0, 0.0, 0.0, -0.09, 0.07, -1.05, 0.45],
+                      np.float32)
+LOW_STAGES = ("sit", "stand", "walk", "gated")
+
+
 class CustomLowLevelReward(gym.Wrapper):
     """
-    Our custom low-level reward.
-    
-    Factors to consider:
-    
-    How close are our joints to the optimal standing position? We want this factor to be high enough to "teach" the duck what a good standing pose is. but we don't want this to be active at all when it has fallen down, and we don't want it to restrict the duck's choice of pose too much
-        - this factor is given by np.mean(np.square(obs[6:20])) / PI**2
-    
-    How high is the duck? In general this is an important factor, to teach the duck to raise its body. But making sure the duck is at maximum height is not a priority, as crouching is also valid. But we need this factor to prevent the duck from learning that sitting is optimal
-        - this factor is given by info["height_m"] / 0.11
-        
-    How upright is the duck? This is very important, because it encourages stability and the duck to be upright.
-        - this factor is given by -info["upright_z"]
-    
-    How quickly are our joints changing? This is important at the end to prevent jittering, but very bad at the start because it will hinder exploration.
-        - this factor is given by np.mean(np.square(obs[20:34])) / PI**2
-    
-    How quickly are our target angles changing? This is important also to prevent jittering and maintain smoothness, and also somewhat at the start to improve training
-        - this factor is given by np.mean(np.square(obs[6:20] - obs[34:48])) / PI**2
-    
-    Has our robot recently fallen? This may be very important to prevent the robot from falling down once it is standing
-        - this factor is given by info["fallen"]
-        
-    Is our robot in the fallen state? This might be important to switch between two reward structures
-        - this factor is given by info["upright_z"] < 0.7 or info["height_m"] < 0.07
+    Our custom low-level reward, trained as a curriculum of three stages (`stage`):
+
+      "sit"   lying on the ground -> sitting crouch (trunk upright, ~0.065 m high, legs folded)
+      "stand" sitting (or lying) -> standing (~0.11 m) and staying up, zero command
+      "walk"  everything: get up from any start, then follow random walking commands
+
+    Each stage warm-starts from the previous stage's network (cleanrl_ppo.py --init-from).
+
+    Quantities available each step:
+        upright        = clip(-info["upright_z"], 0, 1)             1 upright, 0 on its side
+        height_m       = info["height_m"]                           ~0.04 lying, ~0.065 sitting, ~0.11 standing
+        obs[6:20]      joint angles minus the standing pose (rad)   SIT_OFFSET when sitting
+        obs[20:34]     joint velocities (rad/s)
+        info["fallen"] True until upright_z < -0.8 AND height > 0.085 (WalkEnv's "got up" test)
+        info["falls"]  number of falls so far
+        info["command"], info["vel_body"], info["yaw_rate"]  walking command and what the duck did
     """
-    
-    def __init__(self, env: gym.Env[Any, Any], writer=None):
+
+    def __init__(self, env: gym.Env[Any, Any], stage: str = "walk", writer=None, log_every: int = 1):
         super().__init__(env)
+        if stage not in LOW_STAGES:
+            raise ValueError(f"stage must be one of {LOW_STAGES}")
+        self.stage = stage
         self.writer: None | SummaryWriter = writer
         self.writer_step = 0
+        self.log_every = log_every
+        self.prev_action = None                                   # last network output, for the action-rate penalty
+        self.prev_falls = 0
+
+    def reset(self, **kwargs):
+        self.prev_action = None
+        self.prev_falls = 0
+        return super().reset(**kwargs)
+
+    def close(self):
+        if self.writer is not None:
+            self.writer.flush()
+            self.writer.close()
+            self.writer = None
+        return super().close()
 
     def step(self, action):
-        
-        obs, init_rew, term, trunc, info = self.env.step(action)
-        
-        """
-        info consists of
-            command
-            vel_body
-            yaw_rate
-            upright_z
-            height_m
-            torque - 
-            fallen - whether the duck has fallen or not
-            falls - number of times the duck has fallen
-            """
+        obs, _, term, trunc, info = self.env.step(action)
 
-        upright = -info["upright_z"] # 1 when upright, 0 on its side
-        height = info["height_m"] / 0.11 # trunk above the ground; about 0.11 m standing   
-        
-        on_ground = height < 0.07 / 0.11 and upright < 0.7
-        sitting = height < 0.07 / 0.11 and upright >= 0.7
-        standing = height > 0.1/0.11
-        
-        joint_err_mse = np.mean(np.square(np.array(obs[6:20]))) / 3.14**2
-        joint_vel_mse = np.mean(np.square(np.array(obs[20:34]))) / 3.14**2
-        smooth_mse = np.mean(np.square(obs[6:20] - obs[34:48])) / 3.14**2
-        
-        # sitting policy
-        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-        # reward_components = {
-        #     "upright_pen": 0.3 * upright**2,
-        #     "height_pen": (0.5 * height) if upright >= 0.7 else 0.0,
-        #     "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
-        #     "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
-        #     "torque_smoothness_pen": 0.02 * smooth_mse
-        # }
-        
-        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-        reward_components = {
-            "upright_pen": 0.3 * upright**2,
-            "height_pen": (3.2 * height) if upright >= 0.7 else (1.4 * height),
-            "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
-            "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
-            "torque_smoothness_pen": 0.02 * smooth_mse
-        }
-        
-        if self.writer is not None:                        
-            for i in ["fallen", "falls"]:
-                if info[i] is not None:
-                    self.writer.add_scalar(f"!Observations/{i}", np.array(info[i]), self.writer_step)
-                
-            self.writer.add_scalars("!Rewards/all_contributions", reward_components, self.writer_step)
-            
-            self.writer.add_scalar("!Observations/upright_z", upright, self.writer_step)
-            self.writer.add_scalar("!Observations/height_m", height, self.writer_step)
-            self.writer.add_scalar("!Observations/on_ground", on_ground, self.writer_step)
-            self.writer.add_scalar("!Observations/sitting", sitting, self.writer_step)
-            self.writer.add_scalar("!Observations/standing", standing, self.writer_step)
-            
-            self.writer.add_scalars("!Rewards/upright", {
-                "penalty": reward_components["upright_pen"],
-                "measurement": upright
-            }, self.writer_step)
-            
-            self.writer.add_scalars("!Rewards/height", {
-                "penalty": reward_components["height_pen"],
-                "measurement": height
-            }, self.writer_step)
-                       
-            self.writer_step += 1
-                    
-        # modifies the observed reward
-        return obs, sum(reward_components.values()), term, trunc, info
+        # ---------------------------------------------------------------- measurements
+        upright = float(np.clip(-info["upright_z"], 0.0, 1.0))   # 1 when upright, 0 on its side
+        height_m = float(info["height_m"])
+        joints = np.asarray(obs[6:20], np.float32)               # joint angles - standing pose (rad)
+
+        # 0 -> 1 as the trunk rises from lying (0.04 m) to sitting height (0.065 m)
+        sit_height = float(np.clip((height_m - 0.04) / (0.065 - 0.04), 0.0, 1.0))
+        # 0 -> 1 as the trunk rises from lying (0.04 m) to standing height (0.10 m)
+        stand_height = float(np.clip((height_m - 0.04) / (0.10 - 0.04), 0.0, 1.0))
+        # legs/neck close to the sitting crouch / to the standing pose (1 = exact)
+        sit_pose = float(np.exp(-np.mean(np.square(joints - SIT_OFFSET)) / 0.15))
+        stand_pose = float(np.exp(-np.mean(np.square(joints)) / 0.05))
+        # legs only, wide: pays for every bit of unfolding (crouch ~0.38 -> 0.22, hand-over 0.14 -> 0.57, walking 0.03 -> 0.9)
+        leg_err = float(np.mean(np.square(joints[LEG_JOINTS])))
+        legs_straight = float(np.exp(-leg_err / 0.25))
+        handover = walker_weight(np.asarray(obs, np.float32))    # 1 = base_walker would take over here
+        sitting = float(upright > 0.9 and height_m > 0.055)        # in (or above) the sitting crouch
+        # face down on the belly (gravity points along the trunk's +x): the duck pushes up from the belly,
+        # so on the ground, belly-down is the way up from the back or the side. 0 on the back or upright.
+        belly = float(np.clip(obs[3], 0.0, 1.0)) * float(height_m < 0.07)
+        # 0 upside down, 0.5 on its side, 1 upright: unlike `upright` (clipped at 0), rolling off the back pays
+        roll = float((1.0 - float(info["upright_z"])) / 2.0)
+        # graded sitting: grows smoothly as the trunk turns upright (0.5 -> 0.95) and rises (0.045 -> 0.06 m)
+        sit_grade = (float(np.clip((upright - 0.5) / 0.45, 0.0, 1.0)) ** 2
+                     * float(np.clip((height_m - 0.045) / 0.015, 0.0, 1.0)))
+        head_score = float(np.exp(-((joints[5] / 0.5) ** 2 + (joints[6] / 0.5) ** 2)))   # neck/head at standing angle
+
+        up = float(not info["fallen"])                             # standing (WalkEnv's test)
+        down = 1.0 - up
+        new_fall = info["falls"] > self.prev_falls
+        self.prev_falls = info["falls"]
+
+        cmd = np.asarray(info["command"], dtype=np.float64)
+        v_body = np.asarray(info["vel_body"], dtype=np.float64)
+        err_xy = float(np.sum((v_body[:2] - cmd[:2]) ** 2))
+        err_wz = (float(info["yaw_rate"]) - cmd[2]) ** 2
+        track_wide = float(np.exp(-err_xy / 0.25))                 # pays already for partly moving the right way
+        track_fine = float(np.exp(-err_xy / 0.02))                 # pays for getting the speed right
+        track_wz = float(np.exp(-err_wz / 0.5))
+
+        joint_vel = float(np.mean(np.square(obs[20:34])) / PI ** 2)
+        a = np.clip(np.asarray(action, np.float32), -1.0, 1.0)
+        action_rate = 0.0 if self.prev_action is None else float(np.mean(np.square(a - self.prev_action)))
+        self.prev_action = a
+        smooth_on = float(height_m > 0.07)                         # only once the trunk is off the ground
+
+        # ---------------------------------------------------------------- reward per stage
+        # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION
+        if self.stage == "sit":
+            # lying -> sitting: turn the trunk upright, fold the legs under, lift to sitting height, hold it
+            reward_components = {
+                "roll": 2.0 * roll ** 2,                         # upside down 0 -> side 0.5 -> upright 2.0
+                "belly": 1.0 * belly,                            # back/side -> belly (from where it pushes up)
+                "sit_height": 1.5 * upright * sit_height,
+                "sit_pose": 1.0 * upright * sit_pose,
+                "sit_grade": 3.0 * sit_grade,                    # partial credit on the way into the sit
+                "sitting_bonus": 2.0 * sitting,
+                "velocity_penalty": -0.2 * sitting * joint_vel,          # once sitting, hold still
+                "smoothness_penalty": -0.5 * sitting * action_rate,
+            }
+        elif self.stage == "stand":
+            # sitting -> standing. v2: no sitting bonus (it paid for staying seated), a steep height reward
+            # over the last part of the climb (sitting 0.065 m -> standing 0.085 m), and only a small fall
+            # penalty, so a failed attempt (up for a moment, then down) is not worse than not trying.
+            # Being up still pays clearly more than the best "down" reward (max down 0.5+0.5+3+1 = 5 < up >= 5.5).
+            # v3: + unfold the legs (v2 stood up in a deep crouch, leg_err ~0.38, so base_walker never took over)
+            rise = float(np.clip((height_m - 0.06) / (0.09 - 0.06), 0.0, 1.0))
+            reward_components = {
+                "upright": 0.5 * down * roll ** 2,                 # rolling off the back pays too
+                "belly": 0.5 * down * belly,
+                "rise": 3.0 * down * upright * rise,               # push up out of the sit
+                "legs_straight": 3.0 * upright * stand_height * legs_straight,   # unfold the legs toward standing
+                "handover": 3.0 * up * handover,                  # upright with straight legs: base_walker can walk
+                "alive": 5.0 * up,
+                "head_reward": 0.5 * up * head_score,
+                "fall_penalty": -3.0 * float(new_fall),
+                "velocity_penalty": -0.5 * smooth_on * joint_vel,
+                "smoothness_penalty": -1.0 * smooth_on * action_rate,
+            }
+            # v1 (stalled at ~0.2 success, never stood up from sitting): upright 0.5*roll^2, belly 0.5,
+            #   sit_bonus 1*sitting, stand_height 1.5*upright*stand_height, stand_pose 1, alive 5, head 0.5, fall -20
+        else:  # "walk"
+            # get up as in "stand", then follow the walking command. The alive bonus is small so that
+            # standing still while told to walk is clearly worse than walking.
+            reward_components = {
+                "upright": 0.5 * down * roll ** 2,                 # rolling off the back pays too
+                "belly": 0.5 * down * belly,
+                "sit_bonus": 0.5 * down * sitting,
+                "stand_height": 1.0 * down * upright * stand_height,
+                "alive": 1.5 * up,
+                "track_wide": 2.0 * up * track_wide,
+                "track_fine": 1.5 * up * track_fine,
+                "track_wz": 1.0 * up * track_wz,
+                "head_reward": 0.3 * up * head_score,
+                "fall_penalty": -10.0 * float(new_fall),
+                "velocity_penalty": -0.3 * smooth_on * joint_vel,
+                "smoothness_penalty": -0.5 * smooth_on * action_rate,
+            }
+            if self.stage == "gated":
+                # learned switch to base_walker (GatedWalkerAction): pay for handing over while up. v1 without
+                # this never turned the switch on: it stood in its own crouch and did not walk.
+                reward_components["use_walker"] = 2.0 * up * float(info.get("walker_weight", 0.0))
+
+        # Earlier versions, for the record:
+        # v1 (get-up only, zero command, all starts on the ground; never got up):
+        #   upright 3*upright, height 6*height_score, standing 6*upright^2*height_score, head 2*head_score,
+        #   velocity -0.5*joint_vel, smoothness -1*action_rate, recovered +2
+        # v2 (one stage, random commands; learned to stand still, never got up or walked):
+        #   down: 0.5*upright + 1*upright*height_score; up: alive 2 + 2*exp(-err_xy/0.05) + 1*exp(-err_wz/0.25)
+        #   + 0.3*head; fall -20; velocity -0.5; smoothness -1
+
+        if self.writer is not None:
+            _log_scalars(self.writer, "!Rewards/all_contributions", reward_components,
+                         self.writer_step, self.log_every)
+            _log_scalars(self.writer, "!Observations", {
+                "height_m": height_m, "upright": upright, "roll": roll, "sit_grade": sit_grade, "up": up, "sitting": sitting,
+                "sit_pose": sit_pose, "stand_pose": stand_pose, "falls": info.get("falls"),
+            }, self.writer_step, self.log_every)
+            _log_scalars(self.writer, "!Rewards/tracking", {
+                "track_wide": track_wide, "track_fine": track_fine, "track_wz": track_wz,
+                "cmd_vx": cmd[0], "vx": v_body[0], "cmd_wz": cmd[2], "wz": info["yaw_rate"],
+            }, self.writer_step, self.log_every)
+        self.writer_step += 1
+
+        info["stage_success"] = sitting if self.stage == "sit" else up
+        return obs, float(sum(reward_components.values())), term, trunc, info
 
 def lat_penalty(
     lat_err: float, 
@@ -520,29 +608,192 @@ def make_high_forward(render_mode=None, low_level=None, scale=(1.0, 0.2, 0.2)):
     ViennaTournamentEnv(lane="random", low_level=..., opponents=...) with your own wrappers."""
     return ForwardSpeedReward(CommandAction(ForwardSpeedDrill(render_mode, low_level), scale=scale))
 
-def make_custom_lowlevel_task(
-        render_mode=None, 
-        terrain="flat",
-        scale=0.3,
-        run_name=None,
-        fallen_start=0.0, 
-        sit_start=1.0, 
-        episode_s=5.0, 
-    ):
+class TiltedStart(gym.Wrapper):
+    """With probability `prob`, start in the sitting crouch but tipped `tilt_deg` degrees away from upright
+    (random direction) instead of WalkEnv's own start. A reverse curriculum for getting up: the duck first
+    learns to catch itself and get back into the sit from small tilts, while the other episodes (WalkEnv's
+    fully fallen / sitting starts) keep the whole roll from the back in the mix."""
 
-    return CustomLowLevelReward(
-        JointTargetAction(
-            WalkEnv(
-                terrain=terrain, 
-                fallen_start=fallen_start, 
-                sit_start=sit_start, 
-                fixed_command=(0.0, 0.0, 0.0),
-                episode_s=episode_s, 
-                render_mode=render_mode
-            ), scale=scale
-        ),
-        writer=(SummaryWriter(f"runs/{run_name}") if run_name else None)                 
+    def __init__(self, env, prob=0.0, tilt_deg=(15.0, 60.0)):
+        super().__init__(env)
+        self.prob, self.tilt_deg = float(prob), tuple(tilt_deg)
+        self.rng = np.random.default_rng()
+
+    def reset(self, *, seed=None, options=None):
+        if seed is not None:
+            self.rng = np.random.default_rng(seed + 12345)
+        w = self.env.unwrapped
+        if self.prob <= 0.0 or self.rng.random() >= self.prob:
+            return self.env.reset(seed=seed, options=options)
+        obs, info = self.env.reset(seed=seed, options={**(options or {}), "start": "sit"})
+        m, d, adr = w._model, w._sim.data, w._adr
+        tilt = np.radians(float(self.rng.uniform(*self.tilt_deg)))
+        axis = float(self.rng.uniform(0.0, 2.0 * np.pi))
+        q_tilt = np.array([np.cos(tilt / 2), np.sin(tilt / 2) * np.cos(axis), np.sin(tilt / 2) * np.sin(axis), 0.0])
+        q = np.empty(4)
+        mujoco.mju_mulQuat(q, q_tilt, d.qpos[adr.free + 3: adr.free + 7].copy())   # tilt in the world frame
+        d.qpos[adr.free + 3: adr.free + 7] = q
+        d.qvel[:] = 0.0
+        mujoco.mj_forward(m, d)
+        root = int(m.body_rootid[adr.trunk])
+        min_z = min(float(d.geom_xpos[g, 2]) for g in range(m.ngeom)
+                    if int(m.body_rootid[m.geom_bodyid[g]]) == root and (m.geom_contype[g] or m.geom_conaffinity[g]))
+        d.qpos[adr.free + 2] += (w._ground_below() if w.terrain == "vienna" else 0.0) + 0.003 - min_z
+        mujoco.mj_forward(m, d)
+        duck = w._sim.ducks[0]
+        duck.prev_qvel = d.qvel[adr.dof].copy()
+        w._was_fallen, w._tipped = True, 0
+        return w._obs(), {**info, "start": "tilted_sit"}
+
+
+# ------------------------------------------------------------------------------- get-up net + base_walker
+LEG_JOINTS = [0, 1, 2, 3, 4, 9, 10, 11, 12, 13]
+GATE_UPRIGHT, GATE_UPRIGHT_T = 0.88, 0.015    # -gravity_z: 1 upright; base_walker walks at >= 0.997
+GATE_LEGS, GATE_LEGS_T = 0.14, 0.012          # mean squared leg-joint offset: walking <= 0.08, sitting 0.265
+
+
+def walker_weight(obs):
+    """How much base_walker drives (0..1), from the observation alone: trunk upright AND legs near the
+    standing pose. 0 while lying or sitting (the get-up net drives), ~1 while standing or walking.
+    Works on numpy (one obs) and on torch (a batch)."""
+    if isinstance(obs, np.ndarray):
+        up = 1.0 / (1.0 + np.exp(np.clip(-((-obs[5]) - GATE_UPRIGHT) / GATE_UPRIGHT_T, -50, 50)))
+        legs = 1.0 / (1.0 + np.exp(np.clip(-(GATE_LEGS - np.mean(np.square(obs[6:20][LEG_JOINTS]))) / GATE_LEGS_T, -50, 50)))
+        return float(up * legs)
+    import torch
+    up = torch.sigmoid(((-obs[:, 5:6]) - GATE_UPRIGHT) / GATE_UPRIGHT_T)
+    legs = torch.sigmoid((GATE_LEGS - obs[:, 6:20][:, LEG_JOINTS].pow(2).mean(1, keepdim=True)) / GATE_LEGS_T)
+    return up * legs
+
+
+GATE_INIT = 0.5      # starting value of the switch output: switch_weight(0.5) = 1 -> base_walker drives once upright
+
+
+HANDOVER_UPRIGHT, HANDOVER_UPRIGHT_T = 0.70, 0.015   # base_walker only once the trunk is this upright (-gravity_z)
+
+
+def upright_gate(obs):
+    """0 while the trunk is tipped over (lying), 1 once -gravity_z > 0.70. numpy (one obs) or torch (batch)."""
+    if isinstance(obs, np.ndarray):
+        return float(1.0 / (1.0 + np.exp(np.clip(-((-obs[5]) - HANDOVER_UPRIGHT) / HANDOVER_UPRIGHT_T, -50, 50))))
+    import torch
+    return torch.sigmoid(((-obs[:, 5:6]) - HANDOVER_UPRIGHT) / HANDOVER_UPRIGHT_T)
+
+
+def switch_weight(a14):
+    """Learned switch: network output a14 in [-1, 1] -> base_walker share w in [0, 1].
+    w = 0 for a14 <= -1/3, 1 for a14 >= 1/3, linear in between. Works on numpy and torch."""
+    if isinstance(a14, np.ndarray) or np.isscalar(a14):
+        return float(np.clip(1.5 * float(a14) + 0.5, 0.0, 1.0))
+    import torch
+    return torch.clamp(1.5 * a14 + 0.5, 0.0, 1.0)
+
+
+class GatedWalkerAction(gym.Wrapper):
+    """Low level = our get-up network + the shipped base_walker, mixed by a LEARNED switch.
+    The network has 15 outputs a in [-1, 1]: a[0:14] are its own joint targets (x scale), a[14] is the switch:
+        w = upright_gate(obs) * switch_weight(a[14])  (0 = our network drives, 1 = base_walker drives)
+    The switch starts ON (GATE_INIT), so base_walker takes over as soon as the trunk is upright; the network
+    learns to veto that where base_walker would fall (e.g. still sitting). v2 started OFF and never learned
+    to turn it on (a half-on mix with our crouch falls, so exploring it did not pay).
+        joint targets = w * base_walker(obs) + (1 - w) * scale * a[0:14]
+    PPO trains the network (joint targets AND switch); base_walker stays frozen. The network learns when to
+    hand over: only base_walker walks, so handing over once up pays (command tracking), handing over while
+    still down makes it fall. `make_deployed` builds the same mix as one torch module for low.onnx."""
+
+    def __init__(self, env, scale=3.0, walker_path="checkpoints/base_walker.onnx"):
+        super().__init__(env)
+        import onnxruntime as ort
+        self.walker_path = walker_path
+        self._walker = ort.InferenceSession(walker_path, providers=["CPUExecutionProvider"])
+        self._walker_in = self._walker.get_inputs()[0].name
+        self.scale = float(scale)
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (15,), np.float32)
+        self.init_action = None
+        self.extra_output_bias = {14: GATE_INIT}     # cleanrl_ppo.py: start value of outputs a 14-output net lacks
+        self._obs = None
+
+    def reset(self, **kwargs):
+        self._obs, info = self.env.reset(**kwargs)
+        return self._obs, info
+
+    def step(self, a):
+        a = np.clip(np.asarray(a, np.float32), -1.0, 1.0)
+        o = self._obs.astype(np.float32)
+        w = upright_gate(o) * switch_weight(a[14])
+        walk = self._walker.run(None, {self._walker_in: o[None]})[0].reshape(-1) if w > 0.0 else 0.0
+        target = w * walk + (1.0 - w) * self.scale * a[:14]
+        self._obs, r, term, trunc, info = self.env.step(target)
+        info["walker_weight"] = w
+        return self._obs, r, term, trunc, info
+
+    def make_deployed(self, core):
+        """core: obs (B, 61) -> network output (B, 15) in [-1, 1] (cleanrl's normaliser + actor mean + clip)."""
+        import torch
+        from walker_net import WalkerMLP
+        walker = WalkerMLP.from_onnx(self.walker_path).eval()
+        scale = self.scale
+
+        class GatedLow(torch.nn.Module):
+            act_dim = 14
+
+            def __init__(self):
+                super().__init__()
+                self.core, self.walker = core, walker
+
+            def forward(self, obs):
+                a = self.core(obs)
+                w = upright_gate(obs) * switch_weight(a[:, 14:15])
+                return torch.clamp(w * self.walker(obs) + (1.0 - w) * scale * a[:, :14], -12.0, 12.0)
+
+        return GatedLow()
+
+
+# Starts and commands of each curriculum stage (lying / sitting / standing mix; walking commands or not)
+LOW_STAGE_SETTINGS = {
+    # sit: 40 % tilted sitting (TiltedStart), then of the rest 2/3 lying and 1/3 sitting = 40 % lying, 20 % sitting
+    "sit":   dict(fallen_start=0.667, sit_start=1.0, episode_s=8.0, fixed_command=(0.0, 0.0, 0.0), tilted_start=0.4),
+    "stand": dict(fallen_start=0.25, sit_start=0.8, episode_s=8.0, fixed_command=(0.0, 0.0, 0.0)),  # 25 lying / 60 sit / 15 stand
+    "walk":  dict(fallen_start=0.2, sit_start=0.25, episode_s=10.0, fixed_command=None),          # 20 lying / 20 sit / 60 stand
+    # get-up net + base_walker (GatedWalkerAction): mostly falls, so the get-up and the hand-over are practised
+    "gated": dict(fallen_start=0.4, sit_start=0.35, episode_s=10.0, fixed_command=None),          # 40 lying / 21 sit / 39 stand
+}
+
+
+def make_custom_lowlevel_task(
+        render_mode=None,
+        terrain="flat",
+        scale=3.0,
+        run_name=None,
+        stage="walk",
+        log_every=50,
+        cmd_vx=(-0.2, 0.8),
+        cmd_vy=(-0.2, 0.2),
+        cmd_wz=(-1.2, 1.2),
+        **overrides,
+    ):
+    """Custom low-level task for one curriculum `stage` ("sit", "stand" or "walk"; see CustomLowLevelReward).
+    Starts / episode length / command come from LOW_STAGE_SETTINGS[stage]; any of them can be overridden
+    (e.g. fixed_command=(0.3, 0, 0) to watch one command). Walking commands are drawn every 2-5 s
+    within cmd_vx / cmd_vy / cmd_wz (15 % "stand still"). Logs to runs/<run_name> every `log_every` steps."""
+
+    settings = {**LOW_STAGE_SETTINGS[stage], **overrides}
+    tilted_start = settings.pop("tilted_start", 0.0)          # probability of a half-rolled start (TiltedStart)
+    tilt_deg = settings.pop("tilt_deg", (15.0, 60.0))
+    env = WalkEnv(
+        terrain=terrain,
+        render_mode=render_mode,
+        cmd_vx=cmd_vx, cmd_vy=cmd_vy, cmd_wz=cmd_wz,
+        **settings,
     )
+    env = TiltedStart(env, prob=tilted_start, tilt_deg=tilt_deg)
+    writer = SummaryWriter(f"runs/{run_name}") if run_name else None
+    init_action = SIT_OFFSET if stage == "sit" else None     # a fresh network starts by holding the sit
+    if stage == "gated":
+        return CustomLowLevelReward(GatedWalkerAction(env, scale=scale), stage="gated", writer=writer,
+                                    log_every=log_every)
+    return CustomLowLevelReward(JointTargetAction(env, scale=scale, init_action=init_action), stage=stage,
+                                writer=writer, log_every=log_every)
 
 def make_custom_highlevel_task(
     render_mode: str | None = None, 
@@ -582,13 +833,21 @@ def make_custom_highlevel_task(
 gym.register("T1/LowStand-v0", entry_point=make_low_stand)                          # 250 steps (5 s)
 gym.register("T1/HighForward-v0", entry_point=make_high_forward)                     # 60 steps (12 s)
 
-gym.register("T1/CustomLowLevel-v0", entry_point=make_custom_lowlevel_task)
+gym.register("T1/CustomLowLevel-v0", entry_point=make_custom_lowlevel_task)              # = stage "walk" (the full task)
+gym.register("T1/LowSit-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "sit"})      # curriculum 1
+gym.register("T1/LowSitStand-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "stand"})  # curriculum 2
+gym.register("T1/LowWalk-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "walk"})     # (walking from scratch)
+gym.register("T1/LowGated-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "gated"})   # curriculum 3: + base_walker
 gym.register("T1/CustomHighLevel-v0", entry_point=make_custom_highlevel_task)
 
 NAMES = {
     "T1/LowStand-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/HighForward-v0": (DRILL_OBS_NAMES, HIGH_ACTION_NAMES),
     "T1/CustomLowLevel-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowSit-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowSitStand-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowWalk-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowGated-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/CustomHighLevel-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES)
 }
 
