@@ -30,5 +30,12 @@
     "env_id": "T1/LowGated-v0",
     "total_timesteps": 2000000,
     "onnx_out": "low.onnx"
+  },
+  "course": {
+    "env_id": "T1/LowGatedCourse-v0",
+    "total_timesteps": 2000000,
+    "onnx_out": "low_course.onnx",
+    "learning_rate": 0.0001,
+    "init_logstd": -2.0
   }
 }

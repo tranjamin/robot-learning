@@ -4,6 +4,8 @@
     2. T1/LowSitStand-v0  sitting (or lying) -> standing, stay up        -> low_stand.onnx
     3. T1/LowGated-v0     get-up net + base_walker: base_walker walks once the duck is up, the get-up net
                           learns to get up from anything and hand over to it               -> low.onnx
+    4. T1/LowGatedCourse-v0  stage 3 on the race course (hills, washboard, corners), fine-tuning -> low_course.onnx
+       (not run by default: make train SCRIPT=code/curriculum_low.py ARGS="--from course --to course --init ...")
 
 Each stage starts from the previous stage's network (its best checkpoint) via --init-from.
 Settings (steps per stage, PPO parameters) are in code/curriculum_low.json.
@@ -18,7 +20,7 @@ import os
 import subprocess
 import sys
 
-STAGES = ["sit", "stand", "gated"]
+STAGES = ["sit", "stand", "gated", "course"]
 
 
 def newest_run(exp_name):

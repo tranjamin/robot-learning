@@ -797,7 +797,7 @@ def make_custom_lowlevel_task(
 
 def make_custom_highlevel_task(
     render_mode: str | None = None, 
-    low_level: str | None = None, 
+    low_level: str | None = "low.onnx", 
     lane: str | int = "random",
     opponents: tuple = ("clean", "clean", "clean"),
     episode_timeout: float = 100.0,
@@ -838,6 +838,8 @@ gym.register("T1/LowSit-v0", entry_point=make_custom_lowlevel_task, kwargs={"sta
 gym.register("T1/LowSitStand-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "stand"})  # curriculum 2
 gym.register("T1/LowWalk-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "walk"})     # (walking from scratch)
 gym.register("T1/LowGated-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "gated"})   # curriculum 3: + base_walker
+gym.register("T1/LowGatedCourse-v0", entry_point=make_custom_lowlevel_task,                         # curriculum 4: stage 3
+             kwargs={"stage": "gated", "terrain": "vienna"})                                            # on the race course
 # for watching an exported low.onnx (joint targets in rad, as in the race): scale 12 = the env's full +-12 rad range,
 # so watch.py's "divide by deploy_scale" and the wrapper's "x scale" cancel exactly. Walk-stage starts and commands.
 gym.register("T1/LowWatch-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "walk", "scale": 12.0})
@@ -851,6 +853,7 @@ NAMES = {
     "T1/LowSitStand-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowWalk-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowGated-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowGatedCourse-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowWatch-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/CustomHighLevel-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES)
 }

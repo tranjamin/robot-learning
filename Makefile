@@ -25,7 +25,7 @@ UID_GID := $(shell id -u):$(shell id -g)
 DOCKER := docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -u $(UID_GID) $(GPU_FLAGS) -v "$(CURDIR):/workspace" -w /workspace/1_Tournament
 DOCKER_RUN := $(DOCKER) $(IMAGE)
 
-.PHONY: help build train gpu_example_low gpu_example_high example_low example_high watch_low watch_high tensorboard evaluate export check package \
+.PHONY: help build train train_low train_high train_low_curriculum train_course eval_low gpu_example_low gpu_example_high example_low example_high watch_low watch_high tensorboard evaluate export check package \
         scrimmage replay shell fingerprint stop clean
 
 help:
@@ -68,6 +68,22 @@ train_low:
 
 train_high:
 	make train SCRIPT=code/custom_high.py
+
+# Low level as a curriculum (code/curriculum_low.py + code/curriculum_low.json): lying -> sit -> stand -> get up + base_walker
+train_low_curriculum:
+	make train SCRIPT=code/curriculum_low.py 2>&1 | tee 1_Tournament/train_low.log
+
+# Fine-tune the final low level on the race course (hills, washboard, corners) -> low_course.onnx (low.onnx is kept)
+COURSE_INIT ?= checkpoints_ours/gated_v4_best.cleanrl_model
+train_course:
+	make train SCRIPT=code/curriculum_low.py ARGS="--from course --to course --init $(COURSE_INIT)" 2>&1 \
+		| tee 1_Tournament/train_course.log
+
+# Test a low level on flat ground and on the course: make eval_low [LOW_EVAL=low_course_best.onnx]
+LOW_EVAL ?= low.onnx
+eval_low:
+	make train SCRIPT=code/eval_low.py ARGS="--policy $(LOW_EVAL) --terrain flat --seeds 10"
+	make train SCRIPT=code/eval_low.py ARGS="--policy $(LOW_EVAL) --terrain vienna --seeds 10"
 
 gpu_example_low:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
