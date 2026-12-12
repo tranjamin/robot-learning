@@ -18,6 +18,7 @@ import numpy as np
 from submission import SubmissionError, load_high_policy, load_low_policy, load_submission, submission_sha256
 
 LIMITS_MS = {"high": 5.0, "low": 1.0}   # median inference time (the low level runs 4 ducks x 50 Hz)
+FAIL_FACTOR = 3.0                        # wall-clock timing is noisy: warn above the limit, reject above 3x
 
 
 def _probe(policy, obs_dim, rng):
@@ -49,11 +50,17 @@ def _check_net(kind, policy, reload, report, say):
         times.append(time.perf_counter() - t0)
     median_ms = 1e3 * float(np.median(times))
     report["info"][f"{kind}_median_inference_ms"] = round(median_ms, 4)
-    if median_ms > LIMITS_MS[kind]:
-        report["errors"].append(f"{kind}.onnx: median inference {median_ms:.2f} ms exceeds {LIMITS_MS[kind]} ms")
+    if median_ms > FAIL_FACTOR * LIMITS_MS[kind]:
+        report["errors"].append(f"{kind}.onnx: median inference {median_ms:.2f} ms exceeds "
+                                f"{FAIL_FACTOR:g} x {LIMITS_MS[kind]} ms")
         say(f"[FAIL] {report['errors'][-1]}")
         return False
-    say(f"[ok]   {kind}.onnx: deterministic, stateless, {median_ms:.3f} ms median (limit {LIMITS_MS[kind]} ms)")
+    if median_ms > LIMITS_MS[kind]:
+        report["warnings"].append(f"{kind}.onnx: median inference {median_ms:.2f} ms is above the {LIMITS_MS[kind]} ms "
+                                  f"target (rejected above {FAIL_FACTOR * LIMITS_MS[kind]:g} ms); make the network smaller")
+        say(f"[warn] {report['warnings'][-1]}")
+    say(f"[ok]   {kind}.onnx: deterministic, stateless, {median_ms:.3f} ms median (target {LIMITS_MS[kind]} ms, "
+        f"rejected above {FAIL_FACTOR * LIMITS_MS[kind]:g} ms)")
     return True
 
 

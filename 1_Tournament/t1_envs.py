@@ -171,8 +171,9 @@ class CustomLowLevelReward(gym.Wrapper):
         info["command"], info["vel_body"], info["yaw_rate"]  walking command and what the duck did
     """
 
-    def __init__(self, env: gym.Env[Any, Any], stage: str = "walk", writer=None, log_every: int = 1):
+    def __init__(self, env: gym.Env[Any, Any], stage: str = "walk", writer=None, log_every: int = 1, version: int = 4):
         super().__init__(env)
+        self.version = version
         if stage not in LOW_STAGES:
             raise ValueError(f"stage must be one of {LOW_STAGES}")
         self.stage = stage
@@ -299,6 +300,14 @@ class CustomLowLevelReward(gym.Wrapper):
                 # learned switch to base_walker (GatedWalkerAction): pay for handing over while up. v1 without
                 # this never turned the switch on: it stood in its own crouch and did not walk.
                 reward_components["use_walker"] = 2.0 * up * float(info.get("walker_weight", 0.0))
+                if self.version >= 5 and a.shape[0] >= 29:
+                    # v5 (course polish, residual on base_walker): staying up on the course terrain is what the
+                    # race needs, so falls cost twice as much and being up pays more; keep the trunk level and
+                    # the correction on base_walker small (it should only fix what base_walker gets wrong).
+                    reward_components["alive"] = 2.5 * up
+                    reward_components["fall_penalty"] = -20.0 * float(new_fall)
+                    reward_components["tilt_penalty"] = -2.0 * up * (1.0 - upright)
+                    reward_components["residual_penalty"] = -0.5 * float(np.mean(np.square(a[15:29])))
 
         # Earlier versions, for the record:
         # v1 (get-up only, zero command, all starts on the ground; never got up):
@@ -403,6 +412,11 @@ def racing_penalty(
     
     return progress_weight * (1 - progress_rem)**2
 
+LANE_EDGE_OBS = 0.52      # lat_err observation (metres / 0.5) at the lane edge (0.26 m)
+HIGH_LOG_EVERY = 10       # high-level steps between TensorBoard points
+HIGH_LOGGED_OBS = ("PROGRESS_REM", "LAT_ERR", "YAW_ERR", "UPRIGHT_Z", "FWD_SPEED", "OUT_OF_LANE", "LEAD_GAP")
+
+
 class CustomHighLevelReward(gym.Wrapper):
     """
     High level observation consists of:
@@ -430,13 +444,42 @@ class CustomHighLevelReward(gym.Wrapper):
         
     """
     
-    def __init__(self, env: gym.Env[Any, Any], writer=None):
+    def __init__(self, env: gym.Env[Any, Any], writer=None, version=4):
         super().__init__(env)
+        self.version = version     # 4 = lane first (T1/CustomHighLevel-v0); 5 = + speed and lane accuracy
         self.writer: None | SummaryWriter = writer
         self.writer_step = 0
+        self.prev_falls = 0
+        self.prev_progress = 0.0
+        self.prev_lat = 0.0
+        self.prev_contact_pen = 0.0
+        self.prev_action = None
+
+    def reset(self, **kwargs):
+        obs, info = self.env.reset(**kwargs)
+        self.prev_action = None
+        self.prev_falls = 0
+        self.prev_contact_pen = 0.0
+        self.prev_progress = 0.0
+        self.prev_lat = abs(float(obs[HighLevelObs.LAT_ERR.value])) / LANE_EDGE_OBS
+        return obs, info
     
     def step(self, action):
         obs, _, term, trunc, info = self.env.step(action)
+        new_falls = int(info["falls"]) - self.prev_falls   # falls that started this step
+        self.prev_falls = int(info["falls"])
+        a = np.clip(np.asarray(action, np.float32), -1.0, 1.0)    # network output (before CommandAction's scale)
+        action_jerk = 0.0 if self.prev_action is None else float(np.sum(np.square(a - self.prev_action)))
+        self.prev_action = a
+        d_progress = float(info["progress_m"]) - self.prev_progress   # metres gained along the lane this step
+        self.prev_progress = float(info["progress_m"])
+        lat = abs(float(obs[HighLevelObs.LAT_ERR.value])) / LANE_EDGE_OBS   # 0 on the lane centre line, 1 at the lane edge
+        d_lat = self.prev_lat - lat                                          # > 0 when moving back toward the line
+        self.prev_lat = lat
+        # race penalty seconds that are not the lane clock: contacts with ducks/buildings (+ takedowns we caused)
+        contact_pen = float(info["penalty_s"]) - float(info["lane_violation_s"])
+        d_contact = max(0.0, contact_pen - self.prev_contact_pen)
+        self.prev_contact_pen = contact_pen
         
         """
         obs consists of the high-level observation (see HighLevelObs and HIGH_OBS_NAMES) for more detail. it is purely a list so we must index it by number
@@ -500,45 +543,64 @@ class CustomHighLevelReward(gym.Wrapper):
         #     "fallen_pen": (-150.0 if info["fallen"] else 0.5)
         # }
         
+        # v2 (warm start from high_saved.onnx): follow the lane centre line, steer back when off it, keep moving.
+        #   v1 had no progress reward (+0.5 per step alive paid for a slow race) and a lane penalty only past the
+        #   edge: out of lane 283 s over 12 scrimmage heats, every lane-0 heat timed out.
+        yaw = float(obs[HighLevelObs.YAW_ERR.value])
         reward_components = {
-            "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
-            # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.0)**2,
-            "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
-            "lat_pen": (-0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
-            "yaw_pen": -0.3*(2*obs[HighLevelObs.YAW_ERR.value])**2,
-            "fallen_pen": (-150.0 if info["fallen"] else 0.5)
+            # v3: LANE FIRST (goal: in lane >= 90 % of the race). v2 weights: centre_line -1, return_to_line 5,
+            #   out_of_lane -2, no in-lane bonus. Lane terms now clearly outweigh progress (~ +1 per step), so
+            #   leaving the lane never pays, but the in-lane bonus only pays while moving forward (no standing still).
+            "progress": 20.0 * d_progress,                    # ~ +1 per step at the reference ducks' pace
+            "centre_line": -2.0 * min(lat, 2.0) ** 2,         # 0 on the line, -2 at the lane edge, capped at -8
+            "return_to_line": 10.0 * d_lat,                   # paid for closing in on the line (potential-based)
+            "out_of_lane": -4.0 * float(obs[HighLevelObs.OUT_OF_LANE.value]),   # the race's own lane clock
+            "in_lane": 0.5 * float(obs[HighLevelObs.OUT_OF_LANE.value] < 0.5) * float(d_progress > 0.0),
+            "yaw_pen": -0.3 * (2 * yaw) ** 2,                 # face along the track (mild: room to angle back)
+            "time": -0.2,                                     # every step costs: finish sooner
+            # no reset on a fall: the low policy (low.onnx) gets the duck up and the race goes on, as in the race.
+            # v3: -3 per step down (was -1) and -20 per fall (was -50). v2 got good (iters 80-120: down 0.7 % of
+            #   the time, 0.14 falls per race) and then learned commands that tip the walker over: down 45 %,
+            #   3.5 falls per race, return -500 -> -2800. The one-off -50 was mostly lost to PPO's reward clip
+            #   (normalised reward clipped at +-10); a per-step cost while lying down cannot be clipped away.
+            # v4: -30 per fall / -5 per step down (v3: -20 / -3). v3 on the fixed race code: down 11 % of the time
+            #   in iterations 0-100, then 30-32 %; 3.5 falls per race in the last quarter, lane penalty at its cap.
+            "fallen_pen": -30.0 * new_falls - (5.0 if info["fallen"] else 0.0),
+            # v4: low.onnx was trained on forward commands up to 0.8 m/s; the race action allows 1.5 m/s. v3's best
+            #   policy commanded > 0.8 m/s 6 % of the time (high_saved: 2 %). Price commands above 0.6 m/s.
+            "fast_cmd": -10.0 * max(0.0, float(info["command"][0]) - 0.6) ** 2,
+            # v3: jerky commands (sudden speed / turn changes) tip the low-level walker over
+            "smooth_cmd": -1.0 * action_jerk,                 # v4: -1.0 (v3: -0.5)
+            "finish": 50.0 if info["status"] == "finish" else 0.0,
+            # v3 (stage 2, BAD ducks): every penalty second from bumping into ducks costs; dodging pays
+            "contact_pen": -2.0 * d_contact,
         }
+        if self.version >= 5:
+            # v5 (fine-tune from the v4 best, T1/CustomHighLevelSpeed-v0): SPEED + LANE ACCURACY.
+            #   v4 best: 87 % in lane (lane 0 only 60 %), 26/48 points; it walks slower than the reference ducks.
+            #   More pay per metre and per second saved, a bit more room on the speed command (low.onnx was
+            #   trained up to 0.8 m/s), and a steeper centre-line penalty so the extra speed is not bought by
+            #   cutting out of the lane. Fall / jerk penalties stay as in v4.
+            reward_components["progress"] = 30.0 * d_progress                                   # v4: 20
+            reward_components["time"] = -0.4                                                    # v4: -0.2
+            reward_components["fast_cmd"] = -10.0 * max(0.0, float(info["command"][0]) - 0.7) ** 2   # v4: above 0.6
+            reward_components["centre_line"] = -3.0 * min(lat, 2.0) ** 2                        # v4: -2
+            reward_components["out_of_lane"] = -6.0 * float(obs[HighLevelObs.OUT_OF_LANE.value])     # v4: -4
+        if self.version >= 6:
+            # v6 (T1/CustomHighLevelBadSpeed-v0, against BAD ducks): v5 + contacts with ducks/buildings cost 3x,
+            #   so the policy learns to steer around the BAD ducks instead of walking into them.
+            reward_components["contact_pen"] = -6.0 * d_contact                                 # v4/v5: -2
         
-        if self.writer is not None:            
-            BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
-            for o in HighLevelObs:
-                if o not in BLACKLIST:
-                    self.writer.add_scalar(f"!Observations/{o.name}", obs[o.value], self.writer_step)
-                       
-            for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns", "falls", "fallen", "adjusted_time_s", "rank"]:
-                if info[i] is not None:
-                    self.writer.add_scalar(f"!Observations/{i}", np.array(info[i]), self.writer_step)
-                
-            self.writer.add_scalars("!Rewards/all_contributions", reward_components, self.writer_step)
-            
-            self.writer.add_scalars("!Rewards/lateral", {
-                "penalty": reward_components["lat_pen"],
-                "measurement": obs[HighLevelObs.LAT_ERR.value]
-            }, self.writer_step)
-            
-            self.writer.add_scalars("!Rewards/yaw", {
-                "penalty": reward_components["yaw_pen"],
-                "measurement": obs[HighLevelObs.YAW_ERR.value]
-            }, self.writer_step)
-            
-            self.writer.add_scalars("!Rewards/progress", {
-                "penalty": reward_components["progress_pen"],
-                "measurement": obs[HighLevelObs.PROGRESS_REM.value]
-            }, self.writer_step)
-            
-            self.writer_step += 1
+        if self.writer is not None:
+            _log_scalars(self.writer, "!Rewards/all_contributions", reward_components, self.writer_step, HIGH_LOG_EVERY)
+            _log_scalars(self.writer, "!Observations", {
+                **{o.name: obs[o.value] for o in HighLevelObs if o.name in HIGH_LOGGED_OBS},
+                **{i: info[i] for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns",
+                                         "falls", "fallen", "adjusted_time_s", "rank"]},
+            }, self.writer_step, HIGH_LOG_EVERY)
+        self.writer_step += 1
                         
-        return obs, sum(reward_components.values()), term or info["fallen"], trunc, info
+        return obs, sum(reward_components.values()), term, trunc, info
 
 # ----------a--------------------------------------------------------------------- a drill env
 class ForwardSpeedDrill(gym.Env):
@@ -701,16 +763,23 @@ class GatedWalkerAction(gym.Wrapper):
     hand over: only base_walker walks, so handing over once up pays (command tracking), handing over while
     still down makes it fall. `make_deployed` builds the same mix as one torch module for low.onnx."""
 
-    def __init__(self, env, scale=3.0, walker_path="checkpoints/base_walker.onnx"):
+    def __init__(self, env, scale=3.0, walker_path="checkpoints/base_walker.onnx", residual=0.0):
         super().__init__(env)
         import onnxruntime as ort
         self.walker_path = walker_path
         self._walker = ort.InferenceSession(walker_path, providers=["CPUExecutionProvider"])
         self._walker_in = self._walker.get_inputs()[0].name
         self.scale = float(scale)
-        self.action_space = gym.spaces.Box(-1.0, 1.0, (15,), np.float32)
+        # v5 (course polish): residual > 0 adds 14 more outputs a[15:29], a learned correction on top of
+        # base_walker's joint targets while it drives: walk + residual * a[15:29] (rad). A 15-output net is
+        # expanded with these outputs starting at ~0 (extra_output_bias 0, weights x0.1), so it starts as before.
+        self.residual = float(residual)
+        n_out = 29 if self.residual > 0 else 15
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (n_out,), np.float32)
         self.init_action = None
         self.extra_output_bias = {14: GATE_INIT}     # cleanrl_ppo.py: start value of outputs a 14-output net lacks
+        if self.residual > 0:
+            self.extra_output_bias.update({i: 0.0 for i in range(15, 29)})
         self._obs = None
 
     def reset(self, **kwargs):
@@ -722,6 +791,8 @@ class GatedWalkerAction(gym.Wrapper):
         o = self._obs.astype(np.float32)
         w = upright_gate(o) * switch_weight(a[14])
         walk = self._walker.run(None, {self._walker_in: o[None]})[0].reshape(-1) if w > 0.0 else 0.0
+        if self.residual > 0:
+            walk = walk + self.residual * a[15:29]
         target = w * walk + (1.0 - w) * self.scale * a[:14]
         self._obs, r, term, trunc, info = self.env.step(target)
         info["walker_weight"] = w
@@ -733,6 +804,7 @@ class GatedWalkerAction(gym.Wrapper):
         from walker_net import WalkerMLP
         walker = WalkerMLP.from_onnx(self.walker_path).eval()
         scale = self.scale
+        residual = self.residual
 
         class GatedLow(torch.nn.Module):
             act_dim = 14
@@ -744,7 +816,10 @@ class GatedWalkerAction(gym.Wrapper):
             def forward(self, obs):
                 a = self.core(obs)
                 w = upright_gate(obs) * switch_weight(a[:, 14:15])
-                return torch.clamp(w * self.walker(obs) + (1.0 - w) * scale * a[:, :14], -12.0, 12.0)
+                walk = self.walker(obs)
+                if residual > 0:
+                    walk = walk + residual * a[:, 15:29]
+                return torch.clamp(w * walk + (1.0 - w) * scale * a[:, :14], -12.0, 12.0)
 
         return GatedLow()
 
@@ -770,6 +845,8 @@ def make_custom_lowlevel_task(
         cmd_vx=(-0.2, 0.8),
         cmd_vy=(-0.2, 0.2),
         cmd_wz=(-1.2, 1.2),
+        residual=0.0,
+        reward_version=4,
         **overrides,
     ):
     """Custom low-level task for one curriculum `stage` ("sit", "stand" or "walk"; see CustomLowLevelReward).
@@ -790,8 +867,8 @@ def make_custom_lowlevel_task(
     writer = SummaryWriter(f"runs/{run_name}") if run_name else None
     init_action = SIT_OFFSET if stage == "sit" else None     # a fresh network starts by holding the sit
     if stage == "gated":
-        return CustomLowLevelReward(GatedWalkerAction(env, scale=scale), stage="gated", writer=writer,
-                                    log_every=log_every)
+        return CustomLowLevelReward(GatedWalkerAction(env, scale=scale, residual=residual), stage="gated",
+                                    writer=writer, log_every=log_every, version=reward_version)
     return CustomLowLevelReward(JointTargetAction(env, scale=scale, init_action=init_action), stage=stage,
                                 writer=writer, log_every=log_every)
 
@@ -801,8 +878,10 @@ def make_custom_highlevel_task(
     lane: str | int = "random",
     opponents: tuple = ("clean", "clean", "clean"),
     episode_timeout: float = 100.0,
-    scale=(1.0, 0.2, 0.2),
-    run_name=None
+    scale=(1.0, 0.2, 0.4),   # wz up to 1.0 rad/s: the hand-tuned lane follower (BC teacher) needs it. (1.0, 0.4, 0.5) with a warm start from high_saved overshot
+    run_name=None,
+    lane_weights=None,      # e.g. (0.4, 0.2, 0.2, 0.2): more lane-0 races (only with lane="random")
+    reward_version=4,
     ):
     """
     Our custom training for the high level task, trained in the vienna tournament environment.
@@ -817,8 +896,7 @@ def make_custom_highlevel_task(
         run_name: the name of this run
     """
     
-    return CustomHighLevelReward(
-        CommandAction(
+    env = CommandAction(
             ViennaTournamentEnv(
                 lane=lane,
                 low_level=low_level,
@@ -826,9 +904,28 @@ def make_custom_highlevel_task(
                 render_mode=render_mode,
                 max_episode_s=episode_timeout
             ), scale=scale
-        ),
-        writer=(SummaryWriter(f"runs/{run_name}") if run_name else None)
-    )
+        )
+    if lane_weights is not None and lane == "random":
+        env = LaneSampler(env, lane_weights)
+    return CustomHighLevelReward(env, writer=(SummaryWriter(f"runs/{run_name}") if run_name else None),
+                                 version=reward_version)
+
+
+class LaneSampler(gym.Wrapper):
+    """Draws the start lane at every reset with the given weights (e.g. more lane-0 races, the weakest lane)."""
+
+    def __init__(self, env, weights):
+        super().__init__(env)
+        w = np.asarray(weights, np.float64)
+        self.p = w / w.sum()
+        self.rng = np.random.default_rng()
+
+    def reset(self, *, seed=None, options=None):
+        if seed is not None:
+            self.rng = np.random.default_rng(seed)
+        options = dict(options or {})
+        options.setdefault("lane", int(self.rng.choice(len(self.p), p=self.p)))
+        return self.env.reset(seed=seed, options=options)
 
 gym.register("T1/LowStand-v0", entry_point=make_low_stand)                          # 250 steps (5 s)
 gym.register("T1/HighForward-v0", entry_point=make_high_forward)                     # 60 steps (12 s)
@@ -840,10 +937,23 @@ gym.register("T1/LowWalk-v0", entry_point=make_custom_lowlevel_task, kwargs={"st
 gym.register("T1/LowGated-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "gated"})   # curriculum 3: + base_walker
 gym.register("T1/LowGatedCourse-v0", entry_point=make_custom_lowlevel_task,                         # curriculum 4: stage 3
              kwargs={"stage": "gated", "terrain": "vienna"})                                            # on the race course
+# curriculum 5 (polish): course + residual correction on base_walker, more standing starts, longer episodes, reward v5
+gym.register("T1/LowGatedCourseRes-v0", entry_point=make_custom_lowlevel_task,
+             kwargs={"stage": "gated", "terrain": "vienna", "residual": 0.25, "reward_version": 5,
+                     "fallen_start": 0.2, "sit_start": 0.25, "episode_s": 20.0})
 # for watching an exported low.onnx (joint targets in rad, as in the race): scale 12 = the env's full +-12 rad range,
 # so watch.py's "divide by deploy_scale" and the wrapper's "x scale" cancel exactly. Walk-stage starts and commands.
 gym.register("T1/LowWatch-v0", entry_point=make_custom_lowlevel_task, kwargs={"stage": "walk", "scale": 12.0})
 gym.register("T1/CustomHighLevel-v0", entry_point=make_custom_highlevel_task)
+gym.register("T1/CustomHighLevelSpeed-v0", entry_point=make_custom_highlevel_task,   # v5: speed + lane accuracy
+             kwargs={"reward_version": 5, "lane_weights": (0.4, 0.2, 0.2, 0.2)})
+# stage 2: the same task, but two kinds of BAD ducks that hunt the learner (bad3 twice: lanes are random)
+gym.register("T1/CustomHighLevelBad-v0", entry_point=make_custom_highlevel_task,
+             kwargs={"opponents": ("bad3", "bad4", "bad3")})
+# v6: speed + lane accuracy + avoid BAD ducks (CLEAN + 2 BAD as in eval_high.py), with the polished best low level
+gym.register("T1/CustomHighLevelBadSpeed-v0", entry_point=make_custom_highlevel_task,
+             kwargs={"opponents": ("clean", "bad3", "bad4"), "reward_version": 6,
+                     "lane_weights": (0.4, 0.2, 0.2, 0.2), "low_level": "best_policies/best_low.onnx"})
 
 NAMES = {
     "T1/LowStand-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
@@ -854,8 +964,12 @@ NAMES = {
     "T1/LowWalk-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowGated-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowGatedCourse-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
+    "T1/LowGatedCourseRes-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
     "T1/LowWatch-v0": (LOW_OBS_NAMES, LOW_ACTION_NAMES),
-    "T1/CustomHighLevel-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES)
+    "T1/CustomHighLevel-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES),
+    "T1/CustomHighLevelBad-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES),
+    "T1/CustomHighLevelSpeed-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES),
+    "T1/CustomHighLevelBadSpeed-v0": (HIGH_OBS_NAMES, HIGH_ACTION_NAMES),
 }
 
 

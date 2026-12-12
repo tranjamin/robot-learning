@@ -1,0 +1,22 @@
+{
+  "env_id": "T1/LowGatedCourseRes-v0",
+  "num_envs": 8,
+  "total_timesteps": 4800000,
+  "onnx_out": "low_polish.onnx",
+  "learning_rate": 5e-05,
+  "num_steps": 256,
+  "num_minibatches": 8,
+  "update_epochs": 5,
+  "gamma": 0.99,
+  "ent_coef": 0.0,
+  "target_kl": 0.02,
+  "hidden_size": 256,
+  "init_logstd": -2.0,
+  "init_from": "checkpoints_ours/low_polish_r1_best.cleanrl_model",
+  "plateau_window": 600,
+  "plateau_tol": 0.02,
+  "plateau_warmup": 60,
+  "plateau_boost": 0.0,
+  "plateau_max_boosts": 3,
+  "capture_video": false
+}

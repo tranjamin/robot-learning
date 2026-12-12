@@ -1,8 +1,10 @@
 import json
 import os
 import subprocess
+import sys
 
-args = json.load(open("code/custom_high.json"))
+# python code/custom_high.py [config.json]   (default code/custom_high.json; stage 2: code/custom_high_bad.json)
+args = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "code/custom_high.json"))
 
 capture_video = args.get("capture_video", None)
 args.pop("capture_video", 0)

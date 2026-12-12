@@ -1,0 +1,33 @@
+docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -e PYTHONUNBUFFERED=1 -u 1000:1000  -v "/home/bugipad/Documents/ROBOTSKO_UCENJE/PROJECT_TURNAMENT/robot-learning:/workspace" -w /workspace/1_Tournament tournament1:cpu python code/custom_high.py code/custom_high_speed.json
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `onnx-out` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `target-kl` is annotated with type `<class 'float'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `init-from` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+------------------ Description of Environment ------------------
+Environment ID: T1/CustomHighLevelSpeed-v0
+Observation Space: Shape (16,)
+Action Space: Shape (3,) Range [-1, 1]
+Observations: progress_rem, lat_err, yaw_err, in_washboard, in_hill, lead_gap, upright_z, fwd_speed, out_of_lane, rival_fwd, rival_left, rival_dist, clean_fwd, clean_left, clean_dist, takedowns_norm
+Actions: [0] a0 -> vx = 0.5 + 1.0 a0 (m/s), [1] a1 -> vy = 0.5 a1 (m/s), [2] a2 -> wz = 2.5 a2 (rad/s)
+Additional Info: lane, status, command, time_s, progress_m, penalty_s, lane_violation_s, takedowns, falls, fallen, adjusted_time_s, rank, entries
+----------------------------------------------------------------
+warm start from checkpoints_ours/high_ppo_v4best.cleanrl_model
+iter    1/585 | step      256 | episodes   0                                    | height n/a | action std 0.14 | SPS 17
+iter    2/585 | step      512 | episodes   0                                    | height n/a | action std 0.14 | SPS 18
+iter    3/585 | step      768 | episodes   0                                    | height n/a | action std 0.13 | SPS 18
+iter    4/585 | step     1024 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter    5/585 | step     1280 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter    6/585 | step     1536 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter    7/585 | step     1792 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter    8/585 | step     2048 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter    9/585 | step     2304 | episodes   8 | return   350.75 | length  268.2 | height n/a | action std 0.13 | SPS 19
+iter   10/585 | step     2560 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   11/585 | step     2816 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   12/585 | step     3072 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   13/585 | step     3328 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   14/585 | step     3584 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   15/585 | step     3840 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+iter   16/585 | step     4096 | episodes   0                                    | height n/a | action std 0.13 | SPS 19
+make: *** [Makefile:64: train] Terminated

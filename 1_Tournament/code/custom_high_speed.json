@@ -1,0 +1,1 @@
+{"env_id":"T1/CustomHighLevelSpeed-v0","num_envs":8,"total_timesteps":550000,"onnx_out":"high_speed.onnx","learning_rate":3e-05,"num_steps":32,"gamma":0.99,"init_from":"checkpoints_ours/high_ppo_v4best.cleanrl_model","init_logstd":-2.0,"capture_video":false,"plateau_window":2000}

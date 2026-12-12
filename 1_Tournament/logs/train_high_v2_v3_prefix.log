@@ -1,0 +1,162 @@
+docker run --rm -e HOME=/tmp -e PYTHONPATH=/workspace/1_Tournament -e PYTHONUNBUFFERED=1 -u 1000:1000  -v "/home/bugipad/Documents/ROBOTSKO_UCENJE/PROJECT_TURNAMENT/robot-learning:/workspace" -w /workspace/1_Tournament tournament1:cpu python code/custom_high.py 
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `onnx-out` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `target-kl` is annotated with type `<class 'float'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+/usr/local/lib/python3.10/site-packages/tyro/_parsers.py:347: UserWarning: The field `init-from` is annotated with type `<class 'str'>`, but the default value `None` has type `<class 'NoneType'>`. We'll try to handle this gracefully, but it may cause unexpected behavior.
+  warnings.warn(message)
+------------------ Description of Environment ------------------
+Environment ID: T1/CustomHighLevel-v0
+Observation Space: Shape (16,)
+Action Space: Shape (3,) Range [-1, 1]
+Observations: progress_rem, lat_err, yaw_err, in_washboard, in_hill, lead_gap, upright_z, fwd_speed, out_of_lane, rival_fwd, rival_left, rival_dist, clean_fwd, clean_left, clean_dist, takedowns_norm
+Actions: [0] a0 -> vx = 0.5 + 1.0 a0 (m/s), [1] a1 -> vy = 0.5 a1 (m/s), [2] a2 -> wz = 2.5 a2 (rad/s)
+Additional Info: lane, status, command, time_s, progress_m, penalty_s, lane_violation_s, takedowns, falls, fallen, adjusted_time_s, rank, entries
+----------------------------------------------------------------
+warm start from checkpoints_ours/high_saved.cleanrl_model
+iter    1/1875 | step      256 | episodes   0                                    | height n/a | action std 0.37 | SPS 19
+iter    2/1875 | step      512 | episodes   0                                    | height n/a | action std 0.37 | SPS 20
+iter    3/1875 | step      768 | episodes   0                                    | height n/a | action std 0.37 | SPS 19
+iter    4/1875 | step     1024 | episodes   0                                    | height n/a | action std 0.37 | SPS 15
+iter    5/1875 | step     1280 | episodes   0                                    | height n/a | action std 0.36 | SPS 14
+iter    6/1875 | step     1536 | episodes   0                                    | height n/a | action std 0.36 | SPS 15
+iter    7/1875 | step     1792 | episodes   0                                    | height n/a | action std 0.36 | SPS 15
+iter    8/1875 | step     2048 | episodes   0                                    | height n/a | action std 0.36 | SPS 16
+iter    9/1875 | step     2304 | episodes   6 | return  -226.80 | length  266.2 | height n/a | action std 0.36 | SPS 15
+iter   10/1875 | step     2560 | episodes   0                                    | height n/a | action std 0.36 | SPS 15
+iter   11/1875 | step     2816 | episodes   0                                    | height n/a | action std 0.36 | SPS 16
+iter   12/1875 | step     3072 | episodes   0                                    | height n/a | action std 0.36 | SPS 16
+iter   13/1875 | step     3328 | episodes   0                                    | height n/a | action std 0.36 | SPS 16
+iter   14/1875 | step     3584 | episodes   0                                    | height n/a | action std 0.36 | SPS 17
+iter   15/1875 | step     3840 | episodes   0                                    | height n/a | action std 0.36 | SPS 17
+iter   16/1875 | step     4096 | episodes   2 | return -3866.44 | length  500.0 | height n/a | action std 0.36 | SPS 17
+iter   17/1875 | step     4352 | episodes   2 | return  -460.55 | length  263.5 | height n/a | action std 0.36 | SPS 17
+iter   18/1875 | step     4608 | episodes   0                                    | height n/a | action std 0.36 | SPS 17
+iter   19/1875 | step     4864 | episodes   0                                    | height n/a | action std 0.36 | SPS 18
+iter   20/1875 | step     5120 | episodes   0                                    | height n/a | action std 0.35 | SPS 18
+iter   21/1875 | step     5376 | episodes   0                                    | height n/a | action std 0.35 | SPS 18
+iter   22/1875 | step     5632 | episodes   0                                    | height n/a | action std 0.35 | SPS 18
+iter   23/1875 | step     5888 | episodes   0                                    | height n/a | action std 0.35 | SPS 18
+iter   24/1875 | step     6144 | episodes   2 | return -5286.54 | length  500.0 | height n/a | action std 0.35 | SPS 18
+iter   25/1875 | step     6400 | episodes   2 | return -4440.78 | length  500.0 | height n/a | action std 0.35 | SPS 18
+iter   26/1875 | step     6656 | episodes   1 | return  -644.58 | length  280.0 | height n/a | action std 0.35 | SPS 18
+iter   27/1875 | step     6912 | episodes   0                                    | height n/a | action std 0.35 | SPS 19
+iter   28/1875 | step     7168 | episodes   0                                    | height n/a | action std 0.35 | SPS 19
+iter   29/1875 | step     7424 | episodes   0                                    | height n/a | action std 0.35 | SPS 19
+iter   30/1875 | step     7680 | episodes   0                                    | height n/a | action std 0.35 | SPS 19
+iter   31/1875 | step     7936 | episodes   0                                    | height n/a | action std 0.35 | SPS 19
+iter   32/1875 | step     8192 | episodes   2 | return -4740.25 | length  500.0 | height n/a | action std 0.34 | SPS 19
+iter   33/1875 | step     8448 | episodes   1 | return -3517.15 | length  500.0 | height n/a | action std 0.34 | SPS 19
+iter   34/1875 | step     8704 | episodes   1 | return    81.08 | length  270.0 | height n/a | action std 0.35 | SPS 19
+iter   35/1875 | step     8960 | episodes   0                                    | height n/a | action std 0.34 | SPS 19
+iter   36/1875 | step     9216 | episodes   0                                    | height n/a | action std 0.34 | SPS 19
+iter   37/1875 | step     9472 | episodes   0                                    | height n/a | action std 0.34 | SPS 19
+iter   38/1875 | step     9728 | episodes   0                                    | height n/a | action std 0.34 | SPS 19
+iter   39/1875 | step     9984 | episodes   0                                    | height n/a | action std 0.34 | SPS 19
+iter   40/1875 | step    10240 | episodes   4 | return -5444.97 | length  500.0 | height n/a | action std 0.34 | SPS 19
+iter   41/1875 | step    10496 | episodes   0                                    | height n/a | action std 0.33 | SPS 19
+iter   42/1875 | step    10752 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   43/1875 | step    11008 | episodes   1 | return  -103.07 | length  273.0 | height n/a | action std 0.33 | SPS 20
+iter   44/1875 | step    11264 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   45/1875 | step    11520 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   46/1875 | step    11776 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   47/1875 | step    12032 | episodes   2 | return -3988.33 | length  500.0 | height n/a | action std 0.33 | SPS 20
+iter   48/1875 | step    12288 | episodes   2 | return -2327.91 | length  379.5 | height n/a | action std 0.33 | SPS 20
+iter   49/1875 | step    12544 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   50/1875 | step    12800 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   51/1875 | step    13056 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+Exported high_v2_best.onnx (24320 bytes), ONNX vs PyTorch max error 3.0e-07
+  new best smoothed return -2079.56 -> high_v2_best.onnx
+iter   52/1875 | step    13312 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   53/1875 | step    13568 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   54/1875 | step    13824 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   55/1875 | step    14080 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   56/1875 | step    14336 | episodes   4 | return -3714.96 | length  441.2 | height n/a | action std 0.33 | SPS 20
+iter   57/1875 | step    14592 | episodes   0                                    | height n/a | action std 0.33 | SPS 20
+iter   58/1875 | step    14848 | episodes   1 | return -3734.55 | length  500.0 | height n/a | action std 0.33 | SPS 20
+iter   59/1875 | step    15104 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   60/1875 | step    15360 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   61/1875 | step    15616 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   62/1875 | step    15872 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   63/1875 | step    16128 | episodes   1 | return -3643.41 | length  500.0 | height n/a | action std 0.32 | SPS 20
+iter   64/1875 | step    16384 | episodes   3 | return -4210.09 | length  423.3 | height n/a | action std 0.32 | SPS 20
+iter   65/1875 | step    16640 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   66/1875 | step    16896 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   67/1875 | step    17152 | episodes   1 | return  -244.76 | length  275.0 | height n/a | action std 0.32 | SPS 20
+iter   68/1875 | step    17408 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   69/1875 | step    17664 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   70/1875 | step    17920 | episodes   0                                    | height n/a | action std 0.32 | SPS 20
+iter   71/1875 | step    18176 | episodes   3 | return -5568.85 | length  500.0 | height n/a | action std 0.31 | SPS 20
+iter   72/1875 | step    18432 | episodes   2 | return  -202.14 | length  266.0 | height n/a | action std 0.31 | SPS 20
+iter   73/1875 | step    18688 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   74/1875 | step    18944 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   75/1875 | step    19200 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   76/1875 | step    19456 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   77/1875 | step    19712 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   78/1875 | step    19968 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   79/1875 | step    20224 | episodes   2 | return -5461.40 | length  500.0 | height n/a | action std 0.31 | SPS 20
+iter   80/1875 | step    20480 | episodes   3 | return  -428.84 | length  267.0 | height n/a | action std 0.31 | SPS 20
+iter   81/1875 | step    20736 | episodes   2 | return   -43.40 | length  266.5 | height n/a | action std 0.31 | SPS 20
+iter   82/1875 | step    20992 | episodes   1 | return -3702.35 | length  500.0 | height n/a | action std 0.31 | SPS 20
+iter   83/1875 | step    21248 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   84/1875 | step    21504 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   85/1875 | step    21760 | episodes   0                                    | height n/a | action std 0.31 | SPS 20
+iter   86/1875 | step    22016 | episodes   0                                    | height n/a | action std 0.30 | SPS 20
+iter   87/1875 | step    22272 | episodes   1 | return  -345.66 | length  266.0 | height n/a | action std 0.30 | SPS 20
+iter   88/1875 | step    22528 | episodes   1 | return   120.53 | length  269.0 | height n/a | action std 0.30 | SPS 20
+Exported high_v2_best.onnx (24320 bytes), ONNX vs PyTorch max error 3.0e-07
+  new best smoothed return -2001.23 -> high_v2_best.onnx
+iter   89/1875 | step    22784 | episodes   2 | return    44.61 | length  276.0 | height n/a | action std 0.30 | SPS 20
+iter   90/1875 | step    23040 | episodes   0                                    | height n/a | action std 0.30 | SPS 20
+iter   91/1875 | step    23296 | episodes   1 | return    82.17 | length  281.0 | height n/a | action std 0.30 | SPS 20
+iter   92/1875 | step    23552 | episodes   0                                    | height n/a | action std 0.30 | SPS 20
+iter   93/1875 | step    23808 | episodes   0                                    | height n/a | action std 0.30 | SPS 20
+iter   94/1875 | step    24064 | episodes   0                                    | height n/a | action std 0.30 | SPS 20
+iter   95/1875 | step    24320 | episodes   2 | return -5427.24 | length  500.0 | height n/a | action std 0.30 | SPS 20
+iter   96/1875 | step    24576 | episodes   3 | return -1952.50 | length  345.0 | height n/a | action std 0.30 | SPS 20
+iter   97/1875 | step    24832 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter   98/1875 | step    25088 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter   99/1875 | step    25344 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  100/1875 | step    25600 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  101/1875 | step    25856 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  102/1875 | step    26112 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  103/1875 | step    26368 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  104/1875 | step    26624 | episodes   4 | return  -887.51 | length  321.8 | height n/a | action std 0.29 | SPS 20
+iter  105/1875 | step    26880 | episodes   1 | return -3347.50 | length  500.0 | height n/a | action std 0.29 | SPS 20
+iter  106/1875 | step    27136 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  107/1875 | step    27392 | episodes   1 | return -6217.64 | length  500.0 | height n/a | action std 0.29 | SPS 20
+iter  108/1875 | step    27648 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  109/1875 | step    27904 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  110/1875 | step    28160 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  111/1875 | step    28416 | episodes   1 | return -6021.94 | length  500.0 | height n/a | action std 0.29 | SPS 20
+iter  112/1875 | step    28672 | episodes   4 | return -1554.09 | length  318.2 | height n/a | action std 0.29 | SPS 20
+iter  113/1875 | step    28928 | episodes   1 | return   191.74 | length  253.0 | height n/a | action std 0.29 | SPS 20
+iter  114/1875 | step    29184 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  115/1875 | step    29440 | episodes   1 | return  -195.86 | length  262.0 | height n/a | action std 0.29 | SPS 20
+iter  116/1875 | step    29696 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  117/1875 | step    29952 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  118/1875 | step    30208 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  119/1875 | step    30464 | episodes   0                                    | height n/a | action std 0.29 | SPS 20
+iter  120/1875 | step    30720 | episodes   2 | return -2896.63 | length  370.5 | height n/a | action std 0.29 | SPS 20
+iter  121/1875 | step    30976 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  122/1875 | step    31232 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  123/1875 | step    31488 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  124/1875 | step    31744 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  125/1875 | step    32000 | episodes   1 | return -1648.70 | length  324.0 | height n/a | action std 0.28 | SPS 20
+iter  126/1875 | step    32256 | episodes   1 | return -6261.85 | length  500.0 | height n/a | action std 0.28 | SPS 20
+iter  127/1875 | step    32512 | episodes   3 | return -6514.04 | length  500.0 | height n/a | action std 0.28 | SPS 20
+iter  128/1875 | step    32768 | episodes   1 | return -3830.63 | length  500.0 | height n/a | action std 0.28 | SPS 20
+iter  129/1875 | step    33024 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  130/1875 | step    33280 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  131/1875 | step    33536 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  132/1875 | step    33792 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  133/1875 | step    34048 | episodes   0                                    | height n/a | action std 0.28 | SPS 20
+iter  134/1875 | step    34304 | episodes   2 | return   117.77 | length  264.5 | height n/a | action std 0.28 | SPS 19
+iter  135/1875 | step    34560 | episodes   1 | return   181.02 | length  255.0 | height n/a | action std 0.28 | SPS 19
+iter  136/1875 | step    34816 | episodes   4 | return -2206.42 | length  382.0 | height n/a | action std 0.28 | SPS 19
+iter  137/1875 | step    35072 | episodes   0                                    | height n/a | action std 0.28 | SPS 19
+iter  138/1875 | step    35328 | episodes   0                                    | height n/a | action std 0.28 | SPS 19
+iter  139/1875 | step    35584 | episodes   0                                    | height n/a | action std 0.28 | SPS 19
+iter  140/1875 | step    35840 | episodes   0                                    | height n/a | action std 0.28 | SPS 19
+iter  141/1875 | step    36096 | episodes   0                                    | height n/a | action std 0.28 | SPS 19
+make: *** [Makefile:64: train] Terminated

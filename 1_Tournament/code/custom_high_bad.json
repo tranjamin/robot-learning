@@ -1,0 +1,13 @@
+{
+    "env_id": "T1/CustomHighLevelBad-v0",
+    "num_envs": 8,
+    "total_timesteps": 320000,
+    "onnx_out": "high_v3_bad.onnx",
+    "learning_rate": 2e-4,
+    "num_steps": 32,
+    "gamma": 0.99,
+    "init_from": "runs/T1_CustomHighLevel-v0__cleanrl_ppo__1__1796948387/best.cleanrl_model",
+    "init_logstd": -1.0,
+    "plateau_window": 2000,
+    "capture_video": false
+}
