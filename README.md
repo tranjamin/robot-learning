@@ -34,6 +34,13 @@ Note that the observations and rewards are over the entire training process and 
 
 **The graphs do not save the weights or the reward function in any way - thus, if you find good weightings, write them down somewhere!**
 
+## GPU
+
+The files for the GPU are separate to that of the regular files and are somewhat different. We must copy over the edits from the CPU files are follows:
+
+- in `t1_envs.py`, we set the (default) parameters of the tasks in `make_low_level_task_design` and `make_high_level_task_design`. We must copy over these changes to `custom_gpu.py` in `low_task()` and (a new) `high_task()`.
+- in `t1_envs.py`, we designed the reward functions in `CustomHighLevelReward` and `CustomLowLevelReward`, as well as changing the conditions for termination. We must copy over these changes to the reward function in `low_task` and (a new) `high_task`. I'm not yet sure how to change the termination condition.
+- we also changed some stuff in `cleanrl_ppo.py`. we should diff these changes and copy them over to `gpu_ppo.py`. 
 
 # Setup
 

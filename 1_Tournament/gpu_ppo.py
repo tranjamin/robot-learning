@@ -22,6 +22,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from torch.utils.tensorboard import SummaryWriter
 
 @dataclass
 class GpuPPOConfig:
@@ -41,6 +42,7 @@ class GpuPPOConfig:
     eval_every: int = 50
     seed: int = 0
     log_csv: str = None
+    run_name: str = ""
 
 
 class _Critic(nn.Module):
@@ -72,7 +74,7 @@ class Deterministic(nn.Module):
         return torch.tanh(m) if self.squash else m
 
 
-def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, verbose=True, on_best=None):
+def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, verbose=True, on_best=None):   
     dev = env.device
     torch.manual_seed(cfg.seed)
     actor = actor.to(dev)
@@ -84,13 +86,22 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
     actor_opt = torch.optim.Adam(list(actor.parameters()) + [log_std], lr=cfg.lr)
     critic_opt = torch.optim.Adam(critic.parameters(), lr=cfg.critic_lr)
     writer = None
-    if cfg.log_csv:
-        fh = open(cfg.log_csv, "w", newline="")
-        writer = csv.writer(fh)
-        writer.writerow(["steps", "minutes", "reward_per_step", "eval"])
+    
+    if cfg.run_name:
+        writer = SummaryWriter(f"runs/{cfg.run_name}")
+        writer.add_text(
+            "hyperparameters",
+            "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(cfg).items()])),
+        )
+    
+    # if cfg.log_csv:
+    #     fh = open(cfg.log_csv, "w", newline="")
+    #     writer = csv.writer(fh)
+    #     writer.writerow(["steps", "minutes", "reward_per_step", "eval"])
 
     best_score = evaluate(Deterministic(actor, cfg.squash)) if evaluate else -np.inf
     best_state = copy.deepcopy(actor.state_dict())
+    best_critic = copy.deepcopy(critic.state_dict())
     if verbose and evaluate:
         print(f"start: eval {best_score:.4f}", flush=True)
 
@@ -109,7 +120,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                 O[t], U[t], LP[t], V[t] = obs, u, dist.log_prob(u).sum(-1), critic(obs)
                 nobs, r, term, trunc, info = env.step(torch.tanh(u) if cfg.squash else u)
                 if reward_fn is not None:
-                    r = reward_fn(obs, r, info)
+                    r = reward_fn(obs, r, info, writer=writer, global_step=it*N*t)
                 # bootstrap through time-limit truncations from the final observation
                 if trunc.any():
                     r = r + cfg.gamma * trunc.float() * critic(info.get("final_obs", nobs))
@@ -154,13 +165,20 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
             msg += f" | eval {score:.4f}"
             if score >= best_score:
                 best_score, best_state = score, copy.deepcopy(actor.state_dict())
+                best_critic = copy.deepcopy(critic.state_dict())
                 msg += " (best)"
                 if on_best is not None:                      # save it now: a run can be stopped any time
                     on_best(Deterministic(actor, cfg.squash), score)
             if writer:
-                writer.writerow([steps_done, f"{(time.time() - t0) / 60:.2f}", f"{rew:.4f}", f"{score:.4f}"])
-                fh.flush()
+                writer.add_scalar("charts/eval_score", score, steps_done)
+                writer.add_scalar("charts/rew_per_step", score, steps_done)
         if verbose:
             print(msg, flush=True)
+            
+    model_path = f"runs/{cfg.run_name}/model.cleanrl_model"
+    torch.save(best_state, model_path)
+    print(f"model saved to {model_path}")
+
+            
     actor.load_state_dict(best_state)
     return Deterministic(actor, cfg.squash), None

@@ -21,7 +21,7 @@ WORKDIR /workspace/1_Tournament
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --upgrade pip \
- && if [ "$GPU" = "1" ]; then pip install --no-cache-dir torch==${TORCH_VERSION} --extra-index-url https://download.pytorch.org/whl/cu126; \
+ && if [ "$GPU" = "1" ]; then pip install --no-cache-dir torch==${TORCH_VERSION} --extra-index-url https://download.pytorch.org/whl/cu130; \
     else pip install --no-cache-dir torch==${TORCH_VERSION} --index-url https://download.pytorch.org/whl/cpu; fi \
  && pip install --no-cache-dir -r /tmp/requirements.txt \
  && if [ "$GPU" = "1" ]; then pip install --no-cache-dir mujoco-warp==3.17.0; fi \
