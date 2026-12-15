@@ -1,0 +1,108 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Robot Learning Intermediate Project\\
+{\footnotesize Group G04}
+}
+
+\author{\IEEEauthorblockN{Benjamin Tran}
+% \IEEEauthorblockA{\textit{dept. name of organization (of Aff.)}}
+\and
+\IEEEauthorblockN{Aleksander Manzhin}
+% \IEEEauthorblockA{\textit{dept. name of organization (of Aff.)}}
+\and
+\IEEEauthorblockN{Nikola Jakimov}
+% \IEEEauthorblockA{\textit{dept. name of organization (of Aff.)}}
+}
+
+\maketitle
+
+\section{Introduction}
+
+TODO
+
+\section{Algorithms}
+
+The training of both the high-level and low-level policies was first completed using PPO, as this was the algorithm that was supplied. In the general training process, it was found that PPO was quite sample inefficient, and many iterations were needed to achieve good results. For this reason, the possibility of moving to SAC was contemplated, which is typically more sample efficient. However, because of the work required to integrate SAC into the code stack, PPO was chosen as the algorithm of choice. Furthermore, it provided the opportunity to train the duck using a GPU, wherein PPO performs extremely well.
+
+TODO: ADD INFO ABOUT NETWORK SIZE AND THE MOST IMPORTANT PARAMETERS
+
+\section{Reward Functions}
+\subsection{Low-Level}
+
+
+
+\subsection{High-Level}
+
+The high-level policy was trained in a curricular method, starting with simple reward functions to control the general movement of the duck and then adding more complex features to fine-tune the behaviour. First, a reward function was added to train the duck to follow the centreline of its lane. This was done by adding quadratic cost functions to the lateral error and the yaw error, with the lateral weighting (0.5) being slightly larger than the yaw weighting (0.3). This is because correcting for the lateral error necessitates deviating from the desired yaw, so it needs to be weighted higher than yaw - as otherwise the duck would not correct its lateral error. Note that all of the error quantities were normalised to a suitable range (lat\_err was divided by 0.52 and yaw\_err by 0.5) to make these weightings suitable. In both of these normalisations, +-1 represents the border to the "catastrophic" region, where either the duck is outside of its lane or it is facing entirely perpendicular to the track.
+
+After training the duck with this reward function, it was observed that the duck tried to stay in the centre of the lane, however often moved too fast to be able to correct both of these. In addition, it often walked backwards to correct these lateral/yaw penalties or idled in one spot. This was surmised to be because there was no incentive to keep the duck moving towards the end of the race. To correct this, extra penalty terms were added: a flat cost of -5.0 if the duck's forward velocity is negative, a penalty of -150 if the duck falls over and a reward of 0.5 for staying upright. Adding a quadratic cost of the duck's speed relative to a tuned "optimal speed" was also considered to prevent the duck from moving too quickly, however no significant improvement was noted with this inclusion. This reward function was run on the Vienna environment for 470 iterations (480,000 timesteps), with positive episodic returns noted after around 270 iterations. To encourage the duck to learn generalised policies and not overfit to the training environment, the lane of the duck was randomised during training. However, only clean opponents were used for this training, as bad ducks will likely interfere with the duck trying to learn to follow the lane.
+
+Once a video of this trained policy was generated, several observations were noted. First, the duck was able to follow the race course very well, but struggled with turning corners. This was reasoned to be because the lateral weighting was much larger than the yaw weighting, so the duck was not able to turn sharply. The proposed fix for this would be to adjust the penalty function for the lateral error. Because the duck is able to move anywhere in its lane without incurring a time penalty, the reward function should thus also only penalise the lateral error once it exceeds +-0.52. In theory, this will allow the duck to correct its yaw more aggressively and therefore be able to turn faster. This may also be useful in the future to avoid other ducks, as it gives the agent more agility. However, this is yet to be implemented and tested.
+
+The learned policy according to the current reward function has been saved as a model checkpoint. A feature has been added to the PPO algorithm to allow the parameters of the agent to be warm-started form an existing model checkpoint. This will facilitate curriculum learning: now that the duck has been trained to follow the race track, more advanced features can be added on top without the duck having to learn from scratch. Some reward functions we plan to explore include adding a penalty term to avoid bad ducks (using the squared distance to the closest bad duck), increasing the optimal speed of the duck to make it move faster and encouraging the duck to stay on the left hand side of the lane (which is marginally shorter than the right). Context-specific features are also being considered, such as decreasing the optimal speed in the hill/washboard sections to improve stability and increasing the optimal speed close to the finish line if another duck is nearby. For all of these features, the curriculum learning approach will be used and a new model checkpoint saved.
+
+\section{Training Plots}
+
+\subsection{Low-Level Training}
+
+the learning curves of your final runs (episode return or your evaluation score
+against environment steps), with the training budget (steps, wall time, CPU or GPU)
+
+\begin{figure}[htbp]
+\centerline{\includegraphics{fig1.png}}
+\caption{Training curve for low-level}
+\label{fig1}
+\end{figure}
+
+\subsection{High-Level Training}
+
+the learning curves of your final runs (episode return or your evaluation score
+against environment steps), with the training budget (steps, wall time, CPU or GPU)
+
+\begin{figure}[htbp]
+\centerline{\includegraphics{fig1.png}}
+\caption{Training curve for high-level}
+\label{fig2}
+\end{figure}
+
+\section{Final Numbers}
+
+Table \ref{tab1} summarises the performance of the combined policies, tested on three random seeds in each lane. The results show that the duck performs very well, winning 11 times out of 12 and accumulating 47/48 points. It struggled the most in Lane 3, primarily due to a single poor run (seed 18). When examining this visually, the reason is clear: lane 3 is the innermost lane, which gives bad ducks the greatest opportunity to interfere with our duck. In the race, the duck was pushed by the duck into an adjacent lane at the corner of the track, and then body-blocked for several seconds when trying to return to its lane. Because the duck is quite slow to turn corners, a large penalty was accrued for being outside of the lane bounds. Even though our duck completed the race first, this large penalty caused us to slip to second place. This highlights how damaging the penalties can be, and emphasises the need to prioritising staying in the lane. It also shows that the duck must improve its ability to avoid other ducks and turn corners more sharply. 
+
+\begin{table}[htbp]
+\caption{Overall Policy Performance}
+\begin{center}
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+\textbf{Metric}&\multicolumn{5}{|c|}{\textbf{Lane}} \\
+\cline{2-4} 
+\textbf{} & \textbf{\textit{Lane 0}}& \textbf{\textit{Lane 1}}& \textbf{\textit{Lane 2}}& \textbf{\textit{Lane 3}}& \textbf{\textit{Summary}} \\ \hline
+Points (/12) & 12 & 12 & 12 & 11 & 47  \\ \hline
+Wins (/3) & 3 & 3 & 3 & 2 & 11  \\ \hline
+Time (av.) & 35.73 & 36.36 & 39.82 & 51.14 & 40.76  \\ \hline
+Penalty (av.) & 0.00 & 0.15 & 1.57 & 6.24 & 1.99 \\ \hline
+\end{tabular}
+\label{tab1}
+\end{center}
+\end{table}
+
+
+what your submitted files achieve, measured with the kit: make evaluate
+POLICY=submission (wins, finishes, mean adjusted time, penalties per lane) and, for the low
+level, its get-up rate and walking speed.
+
+
+\end{document}
