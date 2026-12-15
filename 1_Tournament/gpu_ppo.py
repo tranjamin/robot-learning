@@ -15,12 +15,13 @@ This is the same algorithm as ppo_vec.py / cleanrl_ppo.py, written for thousands
 """
 import copy
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import time
 
 import numpy as np
 import torch
 import torch.nn as nn
+import torchinfo
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -41,8 +42,10 @@ class GpuPPOConfig:
     squash: bool = False
     eval_every: int = 50
     seed: int = 0
-    log_csv: str = None
     run_name: str = ""
+    warm_start: str | None = None
+    num_envs: int = 256
+    env_params: dict = field(default_factory=dict)
 
 
 class _Critic(nn.Module):
@@ -73,7 +76,6 @@ class Deterministic(nn.Module):
         m = self.actor(obs)
         return torch.tanh(m) if self.squash else m
 
-
 def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, verbose=True, on_best=None):
     print("start training")
     dev = env.device
@@ -83,28 +85,42 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
     log_std = nn.Parameter(torch.full((A,), float(np.log(cfg.init_std)), device=dev))
     mean = getattr(actor, "obs_mean", None)
     std = getattr(actor, "obs_std", None)
-    critic = _Critic(env.num_obs, mean, std).to(dev)
+    critic = _Critic(env.num_obs, mean, std, hidden=(64, 64)).to(dev)
     actor_opt = torch.optim.Adam(list(actor.parameters()) + [log_std], lr=cfg.lr)
     critic_opt = torch.optim.Adam(critic.parameters(), lr=cfg.critic_lr)
     writer = None
     
     # T1
-    # if args.warm_start is not None:
-    #     try:
-    #         base_model = torch.load(args.warm_start)
-    #         print(base_model)
-    #         log_std.load_state_dict(base_model["actor_logstd"])
-    #         actor.load_state_dict(base_model["actor_mean"])
-    #         critic.load_state_dict(base_model["critic"])
-    #     except Exception as e:
-    #         print("Unable to warm start algorithm, starting from scratch.\nError: ", e)
+    if cfg.warm_start is not None:
+        try:
+            base_model = torch.load(cfg.warm_start)
+            print(base_model)
+            log_std.load_state_dict(base_model["actor_logstd"])
+            actor.load_state_dict(base_model["actor_mean"])
+            critic.load_state_dict(base_model["critic"])
+        except Exception as e:
+            print("Unable to warm start algorithm, starting from scratch.\nError: ", e)
     
-    # if cfg.run_name:
-    #     writer = SummaryWriter(f"runs/{cfg.run_name}")
-    #     writer.add_text(
-    #         "hyperparameters",
-    #         "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(cfg).items()])),
-    #     )
+    if cfg.run_name:
+        writer = SummaryWriter(f"runs/{cfg.run_name}")
+        writer.add_text(
+            "hyperparameters",
+            "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(cfg).items()])),
+        )
+    
+        writer.add_text("agent model", str(torchinfo.summary(
+            actor,
+            verbose=2,
+            input_size=(1, env.num_obs),
+            col_names=("input_size", "output_size")
+        )))
+        writer.add_text("critic model", str(torchinfo.summary(
+            critic,
+            verbose=2,
+            input_size=(1, env.num_obs),
+            col_names=("input_size", "output_size")
+        )))
+
 
     best_score = evaluate(Deterministic(actor, cfg.squash)) if evaluate else -np.inf
     best_state = copy.deepcopy(actor.state_dict())
@@ -146,10 +162,19 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
             ret = adv + V
         Ob, Ub, LPb, ADV, RET = O.flatten(0, 1), U.flatten(0, 1), LP.flatten(), adv.flatten(), ret.flatten()
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
+        
+        # Logging only
+        clipfracs = []
+        approx_kls = []
+        old_approx_kls = []
+        v_losses = []
+        pg_losses = []
+
         for _ in range(cfg.epochs):
             kls = []
             for mb in torch.randperm(len(Ob), device=dev).chunk(cfg.minibatches):
                 v_loss = ((critic(Ob[mb]) - RET[mb]) ** 2).mean()
+                v_losses.append(v_loss.detach())
                 critic_opt.zero_grad()
                 v_loss.backward()
                 critic_opt.step()
@@ -158,15 +183,51 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                     logp = dist.log_prob(Ub[mb]).sum(-1)
                     ratio = torch.exp(logp - LPb[mb])
                     pg = -torch.min(ratio * ADV[mb], torch.clamp(ratio, 1 - cfg.clip, 1 + cfg.clip) * ADV[mb]).mean()
+                    pg_losses.append(pg.detach())
+                    
+                    # Logging only
+                    with torch.no_grad():
+                        old_approx_kl = (-logp + LPb[mb]).mean()
+                        approx_kl = ((ratio - 1) - (logp - LPb[mb])).mean()
+                        clipfrac = ((ratio - 1.0).abs() > cfg.clip).float().mean()
+                    
+                    approx_kls.append(approx_kl.detach())
+                    old_approx_kls.append(old_approx_kl.detach())
+                    clipfracs.append(clipfrac.detach())
+                    
                     actor_opt.zero_grad()
                     pg.backward()
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 0.5)
                     actor_opt.step()
+                    
                     kls.append(float((LPb[mb] - logp.detach()).mean()))
             if kls and cfg.target_kl is not None and np.mean(kls) > cfg.target_kl:
                 break
         steps_done = it * N * T
         rew = float(Rw.mean())
+        
+        # Aggregate logging metrics
+        sps = int(steps_done / (time.time() - t0))
+
+        v_loss_mean = torch.stack(v_losses).mean().item() if v_losses else 0.0
+        pg_loss_mean = torch.stack(pg_losses).mean().item() if pg_losses else 0.0
+        approx_kl_mean = torch.stack(approx_kls).mean().item() if approx_kls else 0.0
+        old_approx_kl_mean = torch.stack(old_approx_kls).mean().item() if old_approx_kls else 0.0
+        clipfrac_mean = torch.stack(clipfracs).mean().item() if clipfracs else 0.0
+        
+        entropy = (log_std + 0.5 * (1.0 + np.log(2.0 * np.pi))).sum().item()
+        
+        if writer:
+            writer.add_scalar("charts/learning_rate", actor_opt.param_groups[0]["lr"], steps_done)
+            writer.add_scalar("losses/value_loss", v_loss_mean, steps_done)
+            writer.add_scalar("losses/policy_loss", pg_loss_mean, steps_done)
+            writer.add_scalar("losses/entropy", entropy, steps_done)
+            writer.add_scalar("losses/old_approx_kl", old_approx_kl_mean, steps_done)
+            writer.add_scalar("losses/approx_kl", approx_kl_mean, steps_done)
+            writer.add_scalar("losses/clipfrac", clipfrac_mean, steps_done)
+            writer.add_scalar("charts/SPS", sps, steps_done)
+            writer.add_scalar("charts/rew_per_step", rew, steps_done)
+        
         msg = (f"iter {it:5d}/{iters} | steps {steps_done:11,d} | reward/step {rew:7.3f} | "
                f"{steps_done / (time.time() - t0):9,.0f} steps/s | std {log_std.exp().mean():.3f}")
         if evaluate and (it % cfg.eval_every == 0 or it == iters):
@@ -185,7 +246,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                 writer.add_scalar("charts/rew_per_step", score, steps_done)
         if verbose:
             print(msg, flush=True)
-    
+            
     model_path = f"runs/{cfg.run_name}/model.gpu_model"
     torch.save({
         "actor_mean": best_state,

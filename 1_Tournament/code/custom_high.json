@@ -7,6 +7,5 @@
     "learning_rate": 3e-4,
     "num_steps": 32,
     "gamma": 0.99,    
-    "capture_video": false,
-    "warm_start": "checkpoints/high_level_one.cleanrl_model"
+    "capture_video": false
 }

@@ -19,6 +19,7 @@ import os
 import random
 import time
 from dataclasses import dataclass
+import torchinfo
 
 import gymnasium as gym
 import numpy as np
@@ -31,7 +32,6 @@ from torch.utils.tensorboard import SummaryWriter
 
 import t1_envs  # T1: registers the tournament env ids
 from common import Args
-
 
 def make_env(env_id, idx, capture_video, run_name, gamma):
     def thunk():
@@ -89,6 +89,17 @@ class Agent(nn.Module):
             action = probs.sample()
         return action, probs.log_prob(action).sum(1), probs.entropy().sum(1), self.critic(x)
 
+class PPOGraphWrapper(nn.Module):
+    def __init__(self, actor, critic):
+        super().__init__()
+        self.actor = actor
+        self.critic = critic
+
+    def forward(self, state):
+        # Both branches take the exact same state input
+        actor_out = self.actor(state)
+        critic_out = self.critic(state)
+        return actor_out, critic_out
 
 if __name__ == "__main__":
     args = tyro.cli(Args)
@@ -102,6 +113,7 @@ if __name__ == "__main__":
         "hyperparameters",
         "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(args).items()])),
     )
+    
 
     # TRY NOT TO MODIFY: seeding
     random.seed(args.seed)
@@ -119,6 +131,19 @@ if __name__ == "__main__":
     assert isinstance(envs.single_action_space, gym.spaces.Box), "only continuous action space is supported"
 
     agent: Agent = Agent(envs)
+    
+    writer.add_text("agent model", str(torchinfo.summary(
+        agent.actor_mean,
+        verbose=2,
+        input_size=(1, envs.single_observation_space.shape[0]),
+        col_names=("input_size", "output_size")
+    )))
+    writer.add_text("critic model", str(torchinfo.summary(
+        agent.critic,
+        verbose=2,
+        input_size=(1, envs.single_observation_space.shape[0]),
+        col_names=("input_size", "output_size")
+    )))
 
     # T1
     if args.warm_start is not None:

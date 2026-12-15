@@ -136,6 +136,7 @@ def low_level_reward(obs, info, writer=None, writer_step=0):
     
     if not is_gpu:
         obs = np.array([obs])
+        info = {k: np.array([v]) for k,v in info.items()}
     
     lib = torch if is_gpu else np
     
@@ -160,28 +161,28 @@ def low_level_reward(obs, info, writer=None, writer_step=0):
         "fallen_pen": -50*info["fallen"],
     }
     
-    # if writer is not None:                        
-    #     for i in ["fallen", "falls"]:
-    #         if info[i] is not None:
-    #             writer.add_scalar(f"!Observations/{i}", lib.mean(float(info[i]), 0), writer_step)
+    if writer is not None:                        
+        for i in ["fallen", "falls"]:
+            if info.get(i) is not None:
+                writer.add_scalar(f"!Observations/{i}", info[i][0], writer_step)
             
-    #     writer.add_scalars("!Rewards/all_contributions", reward_components, writer_step)
+        writer.add_scalars("!Rewards/all_contributions", {k: v[0] for k,v in reward_components.items()}, writer_step)
         
-    #     writer.add_scalar("!Observations/upright_z", lib.mean(upright, 0), writer_step)
-    #     writer.add_scalar("!Observations/height_m", lib.mean(height, 0), writer_step)
-    #     writer.add_scalar("!Observations/on_ground", lib.mean(on_ground, 0), writer_step)
-    #     writer.add_scalar("!Observations/sitting", lib.mean(sitting, 0), writer_step)
-    #     writer.add_scalar("!Observations/standing", lib.mean(standing, 0), writer_step)
+        writer.add_scalar("!Observations/upright_z", upright[0], writer_step)
+        writer.add_scalar("!Observations/height_m", height[0], writer_step)
+        writer.add_scalar("!Observations/on_ground", on_ground[0], writer_step)
+        writer.add_scalar("!Observations/sitting", sitting[0], writer_step)
+        writer.add_scalar("!Observations/standing", standing[0], writer_step)
         
-    #     writer.add_scalars("!Rewards/upright", {
-    #         "penalty": lib.mean(reward_components["upright_pen"], -1),
-    #         "measurement": lib.mean(upright, 0)
-    #     }, writer_step)
+        writer.add_scalars("!Rewards/upright", {
+            "penalty": reward_components["upright_pen"][0],
+            "measurement": upright[0]
+        }, writer_step)
         
-    #     writer.add_scalars("!Rewards/height", {
-    #         "penalty": lib.mean(reward_components["height_pen"], -1),
-    #         "measurement": lib.mean(height, 0)
-    #     }, writer_step)
+        writer.add_scalars("!Rewards/height", {
+            "penalty": reward_components["height_pen"][0],
+            "measurement": height[0]
+        }, writer_step)
     
     if is_gpu:
         return lib.sum(lib.stack(list(reward_components.values())), 0)
@@ -238,6 +239,7 @@ def high_level_reward(obs, info, writer=None, writer_step=0):
     
     if not is_gpu:
         obs = np.array([obs])
+        info = {k: np.array([v]) for k,v in info.items()}
     
     lib = torch if is_gpu else np
     
@@ -252,33 +254,35 @@ def high_level_reward(obs, info, writer=None, writer_step=0):
         "time_pen": info["fallen"]*0 + 0.5
     }
     
-    # if writer is not None:            
-    #     BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
-    #     for o in HighLevelObs:
-    #         if o not in BLACKLIST:
-    #             writer.add_scalar(f"!Observations/{o.name}", lib.mean(obs[:, o.value], 0), writer_step)
+    if writer is not None:            
+        BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
+        for o in HighLevelObs:
+            if o not in BLACKLIST:
+                writer.add_scalar(f"!Observations/{o.name}", obs[0, o.value], writer_step)
                     
-    #     for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns", "falls", "fallen", "adjusted_time_s", "rank"]:
-    #         if info[i] is not None:
-    #             print(info[i])
-    #             writer.add_scalar(f"!Observations/{i}", lib.mean(info[i], 0), writer_step)
+        for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns", "falls", "fallen", "adjusted_time_s", "rank"]:
+            if info.get(i) is not None:
+                try:
+                    writer.add_scalar(f"!Observations/{i}", float(info[i][0]), writer_step)
+                except TypeError:
+                    pass
             
-    #     writer.add_scalars("!Rewards/all_contributions", {k: lib.mean(v, 0) for k,v in reward_components}, writer_step)
+        writer.add_scalars("!Rewards/all_contributions", {k: v[0] for k,v in reward_components.items()}, writer_step)
         
-    #     writer.add_scalars("!Rewards/lateral", {
-    #         "penalty": reward_components["lat_pen"],
-    #         "measurement": lib.mean(obs[HighLevelObs.LAT_ERR.value], 0)
-    #     }, writer_step)
+        writer.add_scalars("!Rewards/lateral", {
+            "penalty": lib.mean(reward_components["lat_pen"]),
+            "measurement": obs[0, HighLevelObs.LAT_ERR.value]
+        }, writer_step)
         
-    #     writer.add_scalars("!Rewards/yaw", {
-    #         "penalty": reward_components["yaw_pen"],
-    #         "measurement": lib.mean(obs[HighLevelObs.YAW_ERR.value], 0)
-    #     }, writer_step)
+        writer.add_scalars("!Rewards/yaw", {
+            "penalty": reward_components["yaw_pen"][0],
+            "measurement": obs[0, HighLevelObs.YAW_ERR.value]
+        }, writer_step)
         
-    #     writer.add_scalars("!Rewards/progress", {
-    #         "penalty": reward_components["progress_pen"],
-    #         "measurement": lib.mean(obs[HighLevelObs.PROGRESS_REM.value], 0)
-    #     }, writer_step)
+        writer.add_scalars("!Rewards/progress", {
+            "penalty": reward_components["progress_pen"][0],
+            "measurement": obs[0, HighLevelObs.PROGRESS_REM.value]
+        }, writer_step)
         
     if is_gpu:
         return sum(reward_components.values())

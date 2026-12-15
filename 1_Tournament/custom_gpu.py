@@ -33,8 +33,14 @@ print("Supported architectures:", torch.cuda.get_arch_list())
 
 from export_submission import export_policy
 from gpu_ppo import GpuPPOConfig, train_gpu_ppo
+import numpy as np
 
 from torch.utils.tensorboard import SummaryWriter
+
+def layer_init(layer, std=np.sqrt(2), bias_const=0.0):
+    torch.nn.init.orthogonal_(layer.weight, std)
+    torch.nn.init.constant_(layer.bias, bias_const)
+    return layer
 
 class MLP(nn.Module):
     """obs -> action means; zero-initialised output (PPO squashes the samples to [-1, 1], squash=True)."""
@@ -52,6 +58,20 @@ class MLP(nn.Module):
 
     def forward(self, obs):
         return self.net(obs)
+
+class ActorMLP(nn.Module):
+    def __init__(self, n_in, n_out):
+        super().__init__()
+        self.net = nn.Sequential(
+            layer_init(nn.Linear(np.array(n_in).prod(), 64)),
+            nn.Tanh(),
+            layer_init(nn.Linear(64, 64)),
+            nn.Tanh(),
+            layer_init(nn.Linear(64, np.prod(n_out)), std=0.01),
+        )
+        
+    def forward(self, x):
+        return self.net(x)
 
 
 class Scale(nn.Module):
@@ -185,7 +205,7 @@ def high_task(args):
 
     cfg = GpuPPOConfig(steps=args.steps or 1_000_000, rollout=16, lr=3e-4, critic_lr=1e-3, init_std=0.5,
                        squash=True, critic_warmup=0, eval_every=10)
-    return env, MLP(3, 3, hidden=(64, 64)), cfg, None, evaluate, "high_forward_gpu.pt", (3, 3), scale
+    return env, MLP(3, 3), cfg, None, evaluate, "high_forward_gpu.pt", (3, 3), scale
 
 
 def custom_low_level_task(args: Args):
@@ -198,14 +218,12 @@ def custom_low_level_task(args: Args):
         fixed_command=(0.0, 0.0, 0.0),
         episode_s=common.LowLevelDefaults.EPISODE_S
         ), common.LowLevelDefaults.SCALE)
-    print("observation (61): gyro, gravity, joint_pos, joint_vel (0.02 s old), last_action, command, reserved")
-    print("action (14): joint targets (rad) relative to the standing pose; here at most +-0.3 rad\n")
 
     def reward(obs, _, info, writer=None, global_step=0):                 # StandUprightReward of t1_envs.py, as tensors
         return common.low_level_reward(obs, info, writer=writer, writer_step=global_step)
 
     test = GpuWalkEnv(
-        512, 
+        args.num_envs // 4, 
         terrain=common.LowLevelDefaults.TERRAIN, 
         fallen_start=common.LowLevelDefaults.FALLEN_START, 
         fixed_command=(0.0, 0.0, 0.0), 
@@ -214,12 +232,14 @@ def custom_low_level_task(args: Args):
         )
 
     def evaluate(policy):
+        print("starting evaluation...")
+        t0 = time.time()
         with torch.no_grad():
             o = test.reset()
             for _ in range(250):
-                o, *_, info = test.step(0.3 * policy(o))
+                o, *_, info = test.step(torch.as_tensor(common.LowLevelDefaults.SCALE, device=test.device) * policy(o))
         up = ((info["upright_z"] < -0.9) & (info["height_m"] > 0.09)).float().mean().item()
-        print(f"    eval: upright after 5 s in {up:.0%} of 512 ducks, falls/duck {info['falls'].float().mean():.2f}",
+        print(f"    eval after {(time.time() - t0):.3}s on {args.num_envs // 4} ducks: upright after 5s in {up:.0%}, falls/duck {info['falls'].float().mean():.2f}",
               flush=True)
         return up - 0.1 * info["falls"].float().mean().item()
     
@@ -239,9 +259,18 @@ def custom_low_level_task(args: Args):
         clip=args.clip_coef,
         epochs=args.update_epochs,
         minibatches=args.num_minibatches,
+        warm_start=args.warm_start,
+        num_envs=args.num_envs,
+        env_params={
+            "terrain": common.LowLevelDefaults.TERRAIN,
+            "fallen_start": common.LowLevelDefaults.FALLEN_START,
+            "fixed_command": (0.0, 0.0, 0.0),
+            "episode_s": common.LowLevelDefaults.EPISODE_S,
+            "scale": common.LowLevelDefaults.SCALE
+        }
     )
     
-    return env, MLP(61, 14), cfg, reward, evaluate, "low_gpu.onnx", (61, 14), 0.3
+    return env, ActorMLP(61, 14), cfg, reward, evaluate, "low_gpu.onnx", (61, 14), common.LowLevelDefaults.SCALE
 
 def custom_high_level_task(args: Args):
     from gpu_race import GpuRaceEnv
@@ -261,15 +290,13 @@ def custom_high_level_task(args: Args):
         lane=common.HighLevelDefaults.LANE,
         max_race_s=common.HighLevelDefaults.EPISODE_TIMEOUT,
         seed=9
-        ), common.LowLevelDefaults.SCALE)
-    print("observation (<>): <>")
-    print("action (<>): <>\n")
+        ), common.HighLevelDefaults.SCALE)
 
     def reward(obs, _, info, writer=None, global_step=0):                 # StandUprightReward of t1_envs.py, as tensors
         return common.high_level_reward(obs, info, writer=writer, writer_step=global_step)
 
     test = GpuRaceEnv(
-        512, 
+        args.num_envs // 4, 
         low_level=low_level,
         opponents=common.HighLevelDefaults.OPPONENTS,
         lane=common.HighLevelDefaults.LANE,
@@ -278,12 +305,14 @@ def custom_high_level_task(args: Args):
         )
 
     def evaluate(policy):
+        print("start evaluation...")
+        t0 = time.time()
         with torch.no_grad():
             o = test.reset()
-            for _ in range(60):
-                o, *_, info = test.step(0.3 * policy(o))
+            for _ in range(args.num_steps):
+                o, *_, info = test.step(torch.as_tensor(common.HighLevelDefaults.SCALE, device=test.device) * policy(o))
         best_progress = (o[:, common.HighLevelObs.PROGRESS_REM.value]).mean().item()
-        print(f"    eval: average progress after 60 steps is {best_progress:.0%}, falls/duck {info['falls'].float().mean():.2f}",
+        print(f"    eval after {(time.time() - t0):.3}s on {args.num_envs // 4} ducks: average progress after 60 steps is {best_progress:.0%}, falls/duck {info['falls'].float().mean():.2f}",
               flush=True)
         return best_progress - 0.1 * info["falls"].float().mean().item()
     
@@ -303,9 +332,19 @@ def custom_high_level_task(args: Args):
         clip=args.clip_coef,
         epochs=args.update_epochs,
         minibatches=args.num_minibatches,
+        warm_start=args.warm_start,        
+        num_envs=args.num_envs,
+        env_params={
+            "low_level": common.HighLevelDefaults.LOW_LEVEL,
+            "opponents": common.HighLevelDefaults.OPPONENTS,
+            "lane": common.HighLevelDefaults.LANE,
+            "max_race_s": common.HighLevelDefaults.EPISODE_TIMEOUT,
+            "seed": 9,
+            "scale": common.HighLevelDefaults.SCALE
+        }
     )
     
-    return env, MLP(16, 3, hidden=(64, 64)), cfg, reward, evaluate, "high_gpu.onnx", (16, 3), (1.0, 0.3, 0.3)
+    return env, ActorMLP(16, 3), cfg, reward, evaluate, "high_gpu.onnx", (16, 3), common.HighLevelDefaults.SCALE
 
 def main():
     args = tyro.cli(Args)
@@ -314,13 +353,7 @@ def main():
     args.num_iterations = args.total_timesteps // args.batch_size
     run_name = f"GPU_{args.env_id.replace('/', '_')}__{args.exp_name}__{args.seed}__{int(time.time())}"  # T1
     t1_envs.describe(args.env_id)  # T1: print the observation and action names
-    
-    writer = SummaryWriter(f"runs/{run_name}")
-    writer.add_text(
-        "hyperparameters",
-        "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(args).items()])),
-    ) 
-    
+        
     match args.env_id:
         case "T1/CustomLowLevel-v0":
             task_fn = custom_low_level_task
