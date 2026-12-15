@@ -94,8 +94,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
     if cfg.warm_start is not None:
         try:
             base_model = torch.load(cfg.warm_start)
-            print(base_model)
-            log_std.load_state_dict(base_model["actor_logstd"])
+            # log_std.load_state_dict(base_model["actor_logstd"])
             actor.load_state_dict(base_model["actor_mean"])
             critic.load_state_dict(base_model["critic"])
             print(f"Warm started algorithm from {cfg.warm_start}")

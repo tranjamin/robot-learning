@@ -1,6 +1,9 @@
 import json
 import os
 import subprocess
+import os
+
+os.environ["WARP_CACHE_PATH"] = "/workspace/.cache/warp"
 
 args = json.load(open("code/custom_high_gpu.json"))
 

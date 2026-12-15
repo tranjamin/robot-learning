@@ -1,5 +1,6 @@
 .venv
 .vscode
+.cache
 **/__pycache__
 1_Tournament/scrimmage*
 1_Tournament/submission
