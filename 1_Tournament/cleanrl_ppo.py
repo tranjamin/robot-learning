@@ -30,69 +30,7 @@ from torch.distributions.normal import Normal
 from torch.utils.tensorboard import SummaryWriter
 
 import t1_envs  # T1: registers the tournament env ids
-
-@dataclass
-class Args:
-    exp_name: str = os.path.basename(__file__)[: -len(".py")]
-    """the name of this experiment"""
-    seed: int = 1
-    """seed of the experiment"""
-    torch_deterministic: bool = True
-    """if toggled, `torch.backends.cudnn.deterministic=False`"""
-    cuda: bool = False  # T1: the simulator runs on the CPU
-    """if toggled, cuda will be enabled by default"""
-    capture_video: bool = False
-    """whether to capture videos of the agent performances (check out `videos` folder)"""
-    save_model: bool = True
-    """whether to save model into the `runs/{run_name}` folder"""
-    onnx_out: str = None  # T1
-    """write the deterministic policy to this .onnx file (e.g. low.onnx, high.onnx)"""
-    warm_start: str = None 
-    """warm starts the network from an already trained model"""
-
-    # Algorithm specific arguments
-    env_id: str = "T1/CustomLowLevel-v0"  # T1
-    """the id of the environment"""
-    total_timesteps: int = 1000000
-    """total timesteps of the experiments"""
-    learning_rate: float = 3e-4
-    """the learning rate of the optimizer"""
-    num_envs: int = 1
-    """the number of parallel game environments"""
-    num_steps: int = 2048
-    """the number of steps to run in each environment per policy rollout"""
-    anneal_lr: bool = True
-    """Toggle learning rate annealing for policy and value networks"""
-    gamma: float = 0.99
-    """the discount factor gamma"""
-    gae_lambda: float = 0.95
-    """the lambda for the general advantage estimation"""
-    num_minibatches: int = 32
-    """the number of mini-batches"""
-    update_epochs: int = 10
-    """the K epochs to update the policy"""
-    norm_adv: bool = True
-    """Toggles advantages normalization"""
-    clip_coef: float = 0.2
-    """the surrogate clipping coefficient"""
-    clip_vloss: bool = True
-    """Toggles whether or not to use a clipped loss for the value function, as per the paper."""
-    ent_coef: float = 0.0
-    """coefficient of the entropy"""
-    vf_coef: float = 0.5
-    """coefficient of the value function"""
-    max_grad_norm: float = 0.5
-    """the maximum norm for the gradient clipping"""
-    target_kl: float = None
-    """the target KL divergence threshold"""
-
-    # to be filled in runtime
-    batch_size: int = 0
-    """the batch size (computed in runtime)"""
-    minibatch_size: int = 0
-    """the mini-batch size (computed in runtime)"""
-    num_iterations: int = 0
-    """the number of iterations (computed in runtime)"""
+from common import Args
 
 
 def make_env(env_id, idx, capture_video, run_name, gamma):
@@ -369,6 +307,7 @@ if __name__ == "__main__":
 
         obs_dim, act_dim = envs.single_observation_space.shape[0], envs.single_action_space.shape[0]
         export_policy(Deployed().eval(), args.onnx_out, obs_dim=obs_dim, act_dim=act_dim)
+        export_policy(Deployed().eval(), f"runs/{run_name}/out.model", obs_dim=obs_dim, act_dim=act_dim)
 
     envs.close()
     writer.close()

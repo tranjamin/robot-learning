@@ -125,7 +125,8 @@ class CustomHighLevelReward(gym.Wrapper):
         reward = common.high_level_reward(obs, info, writer=self.writer, writer_step=self.writer_step)
         self.writer_step += 1
                         
-        return obs, reward, term or info["fallen"], trunc, info
+        # return obs, reward, term or info["fallen"], trunc, info
+        return obs, reward, term, trunc, info
 
 # ----------a--------------------------------------------------------------------- a drill env
 class ForwardSpeedDrill(gym.Env):

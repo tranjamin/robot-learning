@@ -74,7 +74,8 @@ class Deterministic(nn.Module):
         return torch.tanh(m) if self.squash else m
 
 
-def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, verbose=True, on_best=None):   
+def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, verbose=True, on_best=None):
+    print("start training")
     dev = env.device
     torch.manual_seed(cfg.seed)
     actor = actor.to(dev)
@@ -87,21 +88,29 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
     critic_opt = torch.optim.Adam(critic.parameters(), lr=cfg.critic_lr)
     writer = None
     
-    if cfg.run_name:
-        writer = SummaryWriter(f"runs/{cfg.run_name}")
-        writer.add_text(
-            "hyperparameters",
-            "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(cfg).items()])),
-        )
+    # T1
+    # if args.warm_start is not None:
+    #     try:
+    #         base_model = torch.load(args.warm_start)
+    #         print(base_model)
+    #         log_std.load_state_dict(base_model["actor_logstd"])
+    #         actor.load_state_dict(base_model["actor_mean"])
+    #         critic.load_state_dict(base_model["critic"])
+    #     except Exception as e:
+    #         print("Unable to warm start algorithm, starting from scratch.\nError: ", e)
     
-    # if cfg.log_csv:
-    #     fh = open(cfg.log_csv, "w", newline="")
-    #     writer = csv.writer(fh)
-    #     writer.writerow(["steps", "minutes", "reward_per_step", "eval"])
+    # if cfg.run_name:
+    #     writer = SummaryWriter(f"runs/{cfg.run_name}")
+    #     writer.add_text(
+    #         "hyperparameters",
+    #         "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in vars(cfg).items()])),
+    #     )
 
     best_score = evaluate(Deterministic(actor, cfg.squash)) if evaluate else -np.inf
     best_state = copy.deepcopy(actor.state_dict())
     best_critic = copy.deepcopy(critic.state_dict())
+    best_logstd = log_std.detach().clone()
+    
     if verbose and evaluate:
         print(f"start: eval {best_score:.4f}", flush=True)
 
@@ -154,7 +163,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 0.5)
                     actor_opt.step()
                     kls.append(float((LPb[mb] - logp.detach()).mean()))
-            if kls and np.mean(kls) > cfg.target_kl:
+            if kls and cfg.target_kl is not None and np.mean(kls) > cfg.target_kl:
                 break
         steps_done = it * N * T
         rew = float(Rw.mean())
@@ -166,6 +175,8 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
             if score >= best_score:
                 best_score, best_state = score, copy.deepcopy(actor.state_dict())
                 best_critic = copy.deepcopy(critic.state_dict())
+                best_logstd = log_std.detach().clone()
+                
                 msg += " (best)"
                 if on_best is not None:                      # save it now: a run can be stopped any time
                     on_best(Deterministic(actor, cfg.squash), score)
@@ -174,11 +185,14 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                 writer.add_scalar("charts/rew_per_step", score, steps_done)
         if verbose:
             print(msg, flush=True)
-            
-    model_path = f"runs/{cfg.run_name}/model.cleanrl_model"
-    torch.save(best_state, model_path)
+    
+    model_path = f"runs/{cfg.run_name}/model.gpu_model"
+    torch.save({
+        "actor_mean": best_state,
+        "critic": best_critic,
+        "actor_logstd": best_logstd
+    }, f"runs/{cfg.run_name}/saved_model.model")
     print(f"model saved to {model_path}")
-
             
     actor.load_state_dict(best_state)
     return Deterministic(actor, cfg.squash), None

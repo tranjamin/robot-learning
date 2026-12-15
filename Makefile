@@ -71,11 +71,11 @@ train_high:
 
 gpu_train_low:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
-	$(DOCKER_RUN) python -W ignore custom_gpu.py --task low
+	make train SCRIPT=code/custom_low_gpu.py
 	
 gpu_train_high:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
-	$(DOCKER_RUN) python -W ignore custom_gpu.py --task high
+	make train SCRIPT=code/custom_high_gpu.py
 
 gpu_example_low:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)

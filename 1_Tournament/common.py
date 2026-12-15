@@ -1,10 +1,20 @@
+"""
+Common code shared between GPU and CPU training
+"""
+
 import enum
 import numpy as np
 import torch
+import os
+from dataclasses import dataclass
 
 PI = 3.14159
 
 class LowLevelDefaults():
+    """
+    The default environment parameters for the low-level task
+    """
+    
     TERRAIN = "vienna"
     SCALE = 0.3
     FALLEN_START = 0
@@ -12,6 +22,10 @@ class LowLevelDefaults():
     EPISODE_S = 0.2
 
 class HighLevelDefaults():
+    """
+    The default environment parameters for the high-level task
+    """
+    
     LOW_LEVEL = None
     LANE = "random"
     OPPONENTS = ("clean", "clean", "clean")
@@ -49,123 +63,76 @@ class HighLevelAct(enum.Enum):
     SPEED_LAT=1 # lateral duck speed (left = +ve) [-0.5, 0.5]
     SPEED_ANG=2 # turning rate (ccw = +ve) [-2.5, 2.5]
 
-def lat_penalty(
-    lat_err: float, 
-    lat_beta: float = 0.05,
-    lat_rect: float = 1.0,
-    lat_weight: float = 1.0,
-    ) -> float:
-    """
-    A penalty which keeps the duck in its lane.
-    
-    Parameters:
-        lat_err: the distance in (metres/0.5) from the lane centre. edge is at +-0.52
-        
-    The lateral error penalty currently uses a bilateral softplus (essentially relu + smoothing). its key characteristics are:
-        formula: beta * ln(1 + exp(1/b(|x| - 0.52)))
-        approx 0 penalty when |x| < 0.52
-        approx linear penalty when |x| > 0.52 (not sure if quadratic penalty is better)
-        small smoothing at the border, with softplus(0.52) = beta * ln(2)
-        
-    We could also add a rect penalty, but not sure if the smoothness of this makes training unstable
-    
-    Returns: a (negative) reward
-    """
-    
-    LANE_EDGE = 0.52
-    
-    # lat_softplus_penalty = lat_beta * np.log(1 + np.exp(1/lat_beta*(np.abs(lat_err) - LANE_EDGE)))
-    # rect_penalty = lat_rect if (np.abs(lat_err) > LANE_EDGE) else 0
-    
-    # lat_penalty: float = -lat_weight * (rect_penalty)
-    
-    # lat_penalty = -lat_weight * (lat_err/LANE_EDGE)**2
-    
-    return lat_penalty
 
-def yaw_penalty(
-    yaw_err: float,
-    yaw_weight: float = 1.0,
-    ) -> float:
-    """
-    A penalty which keeps the duck in its lane.
-    
-    Parameters:
-        yaw_err: the angle offset to the track tangent, normalised to [-1, 1]
-    
-    The yaw error can be a simple squared error. If we are facing the wrong direction though, our lateral penalty should be 0 so we don't start walking in the wrong direction. Our yaw error should typically be more aggressive than our lateral error, as we want to be able to cut corners. 
-    
-    Returns: a (negative) reward
-    """
-            
-    # yaw error, normalise so that > 1 is catastrophic
-    normalised_yaw = 4 * yaw_err**2
-    
-    yaw_penalty = -yaw_weight * normalised_yaw
-    
-    return yaw_penalty
-    
-def speed_penalty(
-    speed: float,
-    opt_speed: float,
-    speed_weight: float = 2.0,
-) -> float:
-    """
-    A penalty that makes the duck run quickly
-    """
-    # if speed < 0:
-    #     return -speed_weight*5
-    # else:
-    #     return -speed_weight*speed**2
-    return -speed_weight * (speed - opt_speed)**2 # we could make it asymmetrical
+@dataclass
+class Args:
+    exp_name: str = os.path.basename(__file__)[: -len(".py")]
+    """the name of this experiment"""
+    seed: int = 1
+    """seed of the experiment"""
+    torch_deterministic: bool = True
+    """if toggled, `torch.backends.cudnn.deterministic=False`"""
+    cuda: bool = False  # T1: the simulator runs on the CPU
+    """if toggled, cuda will be enabled by default"""
+    capture_video: bool = False
+    """whether to capture videos of the agent performances (check out `videos` folder)"""
+    save_model: bool = True
+    """whether to save model into the `runs/{run_name}` folder"""
+    onnx_out: str = None  # T1
+    """write the deterministic policy to this .onnx file (e.g. low.onnx, high.onnx)"""
+    warm_start: str = None 
+    """warm starts the network from an already trained model"""
 
-def racing_penalty(
-    progress_rem: float,
-    progress_weight: float = 5.0
-) -> float:
-    if progress_rem < 1e-3:
-        return 1000
-    
-    return progress_weight * (1 - progress_rem)**2
+    # Algorithm specific arguments
+    env_id: str = "T1/CustomLowLevel-v0"  # T1
+    """the id of the environment"""
+    total_timesteps: int = 1000000
+    """total timesteps of the experiments"""
+    learning_rate: float = 3e-4
+    """the learning rate of the optimizer"""
+    num_envs: int = 1
+    """the number of parallel game environments"""
+    num_steps: int = 2048
+    """the number of steps to run in each environment per policy rollout"""
+    anneal_lr: bool = True
+    """Toggle learning rate annealing for policy and value networks"""
+    gamma: float = 0.99
+    """the discount factor gamma"""
+    gae_lambda: float = 0.95
+    """the lambda for the general advantage estimation"""
+    num_minibatches: int = 32
+    """the number of mini-batches"""
+    update_epochs: int = 10
+    """the K epochs to update the policy"""
+    norm_adv: bool = True
+    """Toggles advantages normalization"""
+    clip_coef: float = 0.2
+    """the surrogate clipping coefficient"""
+    clip_vloss: bool = True
+    """Toggles whether or not to use a clipped loss for the value function, as per the paper."""
+    ent_coef: float = 0.0
+    """coefficient of the entropy"""
+    vf_coef: float = 0.5
+    """coefficient of the value function"""
+    max_grad_norm: float = 0.5
+    """the maximum norm for the gradient clipping"""
+    target_kl: float = None
+    """the target KL divergence threshold"""
 
-"""
-    Our custom low-level reward.
-    
-    Factors to consider:
-    
-    How close are our joints to the optimal standing position? We want this factor to be high enough to "teach" the duck what a good standing pose is. but we don't want this to be active at all when it has fallen down, and we don't want it to restrict the duck's choice of pose too much
-        - this factor is given by np.mean(np.square(obs[6:20])) / PI**2
-    
-    How high is the duck? In general this is an important factor, to teach the duck to raise its body. But making sure the duck is at maximum height is not a priority, as crouching is also valid. But we need this factor to prevent the duck from learning that sitting is optimal
-        - this factor is given by info["height_m"] / 0.11
-        
-    How upright is the duck? This is very important, because it encourages stability and the duck to be upright.
-        - this factor is given by -info["upright_z"]
-    
-    How quickly are our joints changing? This is important at the end to prevent jittering, but very bad at the start because it will hinder exploration.
-        - this factor is given by np.mean(np.square(obs[20:34])) / PI**2
-    
-    How quickly are our target angles changing? This is important also to prevent jittering and maintain smoothness, and also somewhat at the start to improve training
-        - this factor is given by np.mean(np.square(obs[6:20] - obs[34:48])) / PI**2
-    
-    Has our robot recently fallen? This may be very important to prevent the robot from falling down once it is standing
-        - this factor is given by info["fallen"]
-        
-    Is our robot in the fallen state? This might be important to switch between two reward structures
-        - this factor is given by info["upright_z"] < 0.7 or info["height_m"] < 0.07
-        
-    info consists of
-        command
-        vel_body
-        yaw_rate
-        upright_z
-        height_m
-        torque - 
-        fallen - whether the duck has fallen or not
-        falls - number of times the duck has fallen
-"""
+    # to be filled in runtime
+    batch_size: int = 0
+    """the batch size (computed in runtime)"""
+    minibatch_size: int = 0
+    """the mini-batch size (computed in runtime)"""
+    num_iterations: int = 0
+    """the number of iterations (computed in runtime)"""
+
 def low_level_reward(obs, info, writer=None, writer_step=0):
-    is_gpu = type(obs) is torch.Tensor
+    """
+    Our custom low-level reward
+    """
+    
+    is_gpu = isinstance(obs, torch.Tensor)
     
     if not is_gpu:
         obs = np.array([obs])
@@ -183,19 +150,6 @@ def low_level_reward(obs, info, writer=None, writer_step=0):
     joint_vel_mse = lib.mean(lib.square(obs[:,20:34]), -1) / 3.14**2
     smooth_mse = lib.mean(lib.square(obs[:,6:20] - obs[:,34:48]), -1) / 3.14**2
     
-    # sitting policy
-    # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-    # reward_components = {
-    #     "upright_pen": 0.3 * upright**2,
-    #     "height_pen": (0.5 * height) if upright >= 0.7 else 0.0,
-    #     "joint_optimality_pen": (-1.5 * joint_err_mse) if standing else 0.0,
-    #     "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
-    #     "torque_smoothness_pen": 0.02 * smooth_mse
-    # }
-    
-    standing = True
-
-    
     # reward component while standing up
     reward_components = {
         "upright_pen": 1.0 * (upright/0.7)**2,
@@ -205,16 +159,6 @@ def low_level_reward(obs, info, writer=None, writer_step=0):
         "torque_smoothness_pen": -0.05 * smooth_mse,
         "fallen_pen": -50*info["fallen"],
     }
-    
-    
-    # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
-    # reward_components = {
-    #     "upright_pen": 3.3 * upright**2,
-    #     "height_pen": (3.2 * height) if upright >= 0.7 else (1.4 * height),
-    #     "joint_optimality_pen": (-4.5 * joint_err_mse) if standing else 0.0,
-    #     # "joint_velocity_pen": (-0.15 * joint_vel_mse) if standing else 0.0,
-    #     "torque_smoothness_pen": 0.02 * smooth_mse
-    # }
     
     # if writer is not None:                        
     #     for i in ["fallen", "falls"]:
@@ -290,41 +234,53 @@ def high_level_reward(obs, info, writer=None, writer_step=0):
         "entries" - information about all the other ducks in the race, including all of the above
     """
     
+    is_gpu = isinstance(obs, torch.Tensor)
+    
+    if not is_gpu:
+        obs = np.array([obs])
+    
+    lib = torch if is_gpu else np
+    
      # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
     reward_components = {
-        "progress_pen": -0.0*(obs[HighLevelObs.PROGRESS_REM.value])**2,
+        "progress_pen": -0.0*lib.square(obs[:, HighLevelObs.PROGRESS_REM.value]),
         # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.5)**2,
-        "speed_pen": -5.0 if (obs[HighLevelObs.FWD_SPEED.value] < 0.0) else 0.0,
-        "lat_pen": (-0.5*(obs[HighLevelObs.LAT_ERR.value]/0.52)**2) if (abs(obs[HighLevelObs.LAT_ERR.value]) > 0.52) else 0.0,
-        "yaw_pen": -0.5*(2*obs[HighLevelObs.YAW_ERR.value])**2,
-        "fallen_pen": (-150.0 if info["fallen"] else 0.5)
+        "speed_pen": -5.0*(obs[:, HighLevelObs.FWD_SPEED.value] < 0.0),
+        "lat_pen": -0.5*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52)*((obs[:, HighLevelObs.LAT_ERR.value] > 0.52) | (obs[:, HighLevelObs.LAT_ERR.value] < -0.52)),
+        "yaw_pen": -0.5*lib.square(2*obs[:, HighLevelObs.YAW_ERR.value]),
+        "fallen_pen": -150.0*info["fallen"],
+        "time_pen": info["fallen"]*0 + 0.5
     }
     
     # if writer is not None:            
     #     BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
     #     for o in HighLevelObs:
     #         if o not in BLACKLIST:
-    #             writer.add_scalar(f"!Observations/{o.name}", obs[o.value], writer_step)
+    #             writer.add_scalar(f"!Observations/{o.name}", lib.mean(obs[:, o.value], 0), writer_step)
                     
     #     for i in ["time_s", "progress_m", "penalty_s", "lane_violation_s", "takedowns", "falls", "fallen", "adjusted_time_s", "rank"]:
     #         if info[i] is not None:
-    #             writer.add_scalar(f"!Observations/{i}", np.array(info[i]), writer_step)
+    #             print(info[i])
+    #             writer.add_scalar(f"!Observations/{i}", lib.mean(info[i], 0), writer_step)
             
-    #     writer.add_scalars("!Rewards/all_contributions", reward_components, writer_step)
+    #     writer.add_scalars("!Rewards/all_contributions", {k: lib.mean(v, 0) for k,v in reward_components}, writer_step)
         
     #     writer.add_scalars("!Rewards/lateral", {
     #         "penalty": reward_components["lat_pen"],
-    #         "measurement": obs[HighLevelObs.LAT_ERR.value]
+    #         "measurement": lib.mean(obs[HighLevelObs.LAT_ERR.value], 0)
     #     }, writer_step)
         
     #     writer.add_scalars("!Rewards/yaw", {
     #         "penalty": reward_components["yaw_pen"],
-    #         "measurement": obs[HighLevelObs.YAW_ERR.value]
+    #         "measurement": lib.mean(obs[HighLevelObs.YAW_ERR.value], 0)
     #     }, writer_step)
         
     #     writer.add_scalars("!Rewards/progress", {
     #         "penalty": reward_components["progress_pen"],
-    #         "measurement": obs[HighLevelObs.PROGRESS_REM.value]
+    #         "measurement": lib.mean(obs[HighLevelObs.PROGRESS_REM.value], 0)
     #     }, writer_step)
         
-    return sum(reward_components.values())
+    if is_gpu:
+        return sum(reward_components.values())
+    else:
+        return float(sum(reward_components.values()))
