@@ -104,6 +104,12 @@ watch_low:
 watch_high:
 	make watch ENV_ID="T1/CustomHighLevel-v0" POLICY="high.onnx" OUT="high.mp4"
 
+watch_low_gpu:
+	make watch ENV_ID="T1/CustomLowLevel-v0" POLICY="low_gpu.onnx" OUT="low_gpu.mp4"
+
+watch_high_gpu:
+	make watch ENV_ID="T1/CustomHighLevel-v0" POLICY="high_gpu.onnx" OUT="high_gpu.mp4"
+
 tensorboard:
 	docker run --rm --init -e HOME=/tmp -u $(UID_GID) -p 6006:6006 -v "$(CURDIR):/workspace" -w /workspace/1_Tournament \
 		$(IMAGE) tensorboard --logdir runs --bind_all --port 6006

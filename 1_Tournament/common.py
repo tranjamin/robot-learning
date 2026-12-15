@@ -127,18 +127,42 @@ class Args:
     num_iterations: int = 0
     """the number of iterations (computed in runtime)"""
 
-def low_level_reward(obs, info, writer=None, writer_step=0):
+def low_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev_info=None, has_reset=None):
     """
     Our custom low-level reward
     """
     
     is_gpu = isinstance(obs, torch.Tensor)
+    d_possible = prev_obs is not None and prev_info is not None and has_reset is not None
     
     if not is_gpu:
         obs = np.array([obs])
         info = {k: np.array([v]) for k,v in info.items()}
-    
+        
+        if d_possible:
+            prev_obs = np.array([prev_obs])
+            has_reset = np.array([has_reset])
+            prev_info = {k: np.array([v]) for k,v in prev_info.items()}
+        
     lib = torch if is_gpu else np
+    
+    if d_possible:
+        dobs = obs - prev_obs
+        dinfo = dict()
+        
+        for k in info.keys():
+            try:
+                dinfo[k] = info[k] - prev_info[k]
+            except (TypeError, NotImplementedError, ValueError):
+                try: 
+                    if is_gpu:
+                        dinfo[k] = info[k].float() - prev_info[k].float()
+                    else:
+                        dinfo[k] = info[k].astype(int) - prev_info[k].astype(int)
+                except (TypeError, NotImplementedError, ValueError):
+                    # print(f"failed to find derivative of {k}, skipping...")
+                    pass
+    
     
     upright = -info["upright_z"] # 1 when upright, 0 on its side
     height = info["height_m"] / 0.11 # trunk above the ground; about 0.11 m standing   
@@ -189,7 +213,7 @@ def low_level_reward(obs, info, writer=None, writer_step=0):
     else:
         return float(sum(reward_components.values()))
 
-def high_level_reward(obs, info, writer=None, writer_step=0):
+def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev_info=None, has_reset=None):
     """
     High level observation consists of:
         progress_rem: fraction of race left to do (range from 0-1)
@@ -236,14 +260,37 @@ def high_level_reward(obs, info, writer=None, writer_step=0):
     """
     
     is_gpu = isinstance(obs, torch.Tensor)
+    d_possible = prev_obs is not None and prev_info is not None and has_reset is not None
     
     if not is_gpu:
         obs = np.array([obs])
         info = {k: np.array([v]) for k,v in info.items()}
-    
+        
+        if d_possible:
+            prev_obs = np.array([prev_obs])
+            has_reset = np.array([has_reset])
+            prev_info = {k: np.array([v]) for k,v in prev_info.items()}
+        
     lib = torch if is_gpu else np
     
-     # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+    if d_possible:
+        dobs = obs - prev_obs
+        dinfo = dict()
+        
+        for k in info.keys():
+            try:
+                dinfo[k] = info[k] - prev_info[k]
+            except (TypeError, NotImplementedError, ValueError):
+                try: 
+                    if is_gpu:
+                        dinfo[k] = info[k].float() - prev_info[k].float()
+                    else:
+                        dinfo[k] = info[k].astype(int) - prev_info[k].astype(int)
+                except (TypeError, NotImplementedError, ValueError):
+                    # print(f"failed to find derivative of {k}, skipping...")
+                    pass
+    
+    # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
     reward_components = {
         "progress_pen": -0.0*lib.square(obs[:, HighLevelObs.PROGRESS_REM.value]),
         # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.5)**2,

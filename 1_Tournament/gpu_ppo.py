@@ -98,6 +98,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
             log_std.load_state_dict(base_model["actor_logstd"])
             actor.load_state_dict(base_model["actor_mean"])
             critic.load_state_dict(base_model["critic"])
+            print(f"Warm started algorithm from {cfg.warm_start}")
         except Exception as e:
             print("Unable to warm start algorithm, starting from scratch.\nError: ", e)
     
@@ -134,6 +135,11 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
     obs = env.reset()
     iters = max(1, cfg.steps // (N * T))
     t0 = time.time()
+    
+    prev_obs = None
+    prev_info = None
+    has_reset = torch.ones(N, dtype=torch.bool, device=dev) 
+    
     for it in range(1, iters + 1):
         O = torch.zeros(T, N, env.num_obs, device=dev)
         U = torch.zeros(T, N, A, device=dev)
@@ -144,8 +150,24 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                 u = dist.sample()
                 O[t], U[t], LP[t], V[t] = obs, u, dist.log_prob(u).sum(-1), critic(obs)
                 nobs, r, term, trunc, info = env.step(torch.tanh(u) if cfg.squash else u)
+                
+                if prev_obs is None:
+                    prev_obs = obs.clone()
+                    prev_info = {
+                        k: v.detach().clone() if isinstance(v, torch.Tensor) else v
+                        for k, v in info.items()
+                    }
+                
                 if reward_fn is not None:
-                    r = reward_fn(obs, r, info, writer=writer, global_step=it*N*t)
+                    r = reward_fn(obs, r, info, writer=writer, global_step=it*N*t, prev_obs=prev_obs, prev_info=prev_info, has_reset=has_reset)
+                    
+                prev_obs = obs.detach().clone()
+                prev_info = {
+                    k: v.detach().clone() if isinstance(v, torch.Tensor) else v
+                    for k, v in info.items()
+                }
+                has_reset = (term | trunc)
+                    
                 # bootstrap through time-limit truncations from the final observation
                 if trunc.any():
                     r = r + cfg.gamma * trunc.float() * critic(info.get("final_obs", nobs))

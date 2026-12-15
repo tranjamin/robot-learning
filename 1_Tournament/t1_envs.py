@@ -102,12 +102,19 @@ class CustomLowLevelReward(gym.Wrapper):
         super().__init__(env)
         self.writer: None | SummaryWriter = writer
         self.writer_step = 0
+        
+        self.prev_obs = None
+        self.prev_info = None
+        self.has_reset = 1
 
     def step(self, action):
         
         obs, init_rew, term, trunc, info = self.env.step(action)
         
-        reward = common.low_level_reward(obs, info, writer=self.writer, writer_step=self.writer_step)
+        reward = common.low_level_reward(obs, info, writer=self.writer, writer_step=self.writer_step, prev_obs=self.prev_obs, prev_info=self.prev_info, has_reset=self.has_reset)
+        self.prev_obs = obs
+        self.prev_info = info
+        self.has_reset = term | trunc
         self.writer_step += 1
                     
         # modifies the observed reward
@@ -118,11 +125,19 @@ class CustomHighLevelReward(gym.Wrapper):
         super().__init__(env)
         self.writer: None | SummaryWriter = writer
         self.writer_step = 0
+        
+        self.prev_obs = None
+        self.prev_info = None
+        self.has_reset = 1
     
     def step(self, action):
         obs, _, term, trunc, info = self.env.step(action)
                 
-        reward = common.high_level_reward(obs, info, writer=self.writer, writer_step=self.writer_step)
+        reward = common.high_level_reward(obs, info, writer=self.writer, writer_step=self.writer_step, prev_obs=self.prev_obs, prev_info=self.prev_info, has_reset=self.has_reset)
+        self.prev_obs = obs
+        self.prev_info = info
+        self.has_reset = term | trunc
+        
         self.writer_step += 1
                         
         # return obs, reward, term or info["fallen"], trunc, info

@@ -219,8 +219,8 @@ def custom_low_level_task(args: Args):
         episode_s=common.LowLevelDefaults.EPISODE_S
         ), common.LowLevelDefaults.SCALE)
 
-    def reward(obs, _, info, writer=None, global_step=0):                 # StandUprightReward of t1_envs.py, as tensors
-        return common.low_level_reward(obs, info, writer=writer, writer_step=global_step)
+    def reward(obs, _, info, writer=None, global_step=0, prev_obs=None, prev_info=None, has_reset=None):                 # StandUprightReward of t1_envs.py, as tensors
+        return common.low_level_reward(obs, info, writer=writer, writer_step=global_step, prev_obs=prev_obs, prev_info=prev_info, has_reset=has_reset)
 
     test = GpuWalkEnv(
         args.num_envs // 4, 
@@ -292,8 +292,8 @@ def custom_high_level_task(args: Args):
         seed=9
         ), common.HighLevelDefaults.SCALE)
 
-    def reward(obs, _, info, writer=None, global_step=0):                 # StandUprightReward of t1_envs.py, as tensors
-        return common.high_level_reward(obs, info, writer=writer, writer_step=global_step)
+    def reward(obs, _, info, writer=None, global_step=0, prev_obs=None, prev_info=None, has_reset=None):                 # StandUprightReward of t1_envs.py, as tensors
+        return common.high_level_reward(obs, info, writer=writer, writer_step=global_step, prev_obs=prev_obs, prev_info=prev_info, has_reset=has_reset)
 
     test = GpuRaceEnv(
         args.num_envs // 4, 
