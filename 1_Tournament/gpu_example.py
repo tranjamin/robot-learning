@@ -19,6 +19,12 @@ import time
 import torch
 import torch.nn as nn
 
+print("PyTorch:", torch.__version__)
+print("CUDA:", torch.version.cuda)
+print("GPU:", torch.cuda.get_device_name(0))
+print("Capability:", torch.cuda.get_device_capability(0))
+print("Supported architectures:", torch.cuda.get_arch_list())
+
 from export_submission import export_policy
 from gpu_ppo import GpuPPOConfig, train_gpu_ppo
 

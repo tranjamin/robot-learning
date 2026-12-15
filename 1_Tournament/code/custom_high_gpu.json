@@ -1,0 +1,12 @@
+{
+    "algorithm": "PPO",
+    "env_id": "T1/CustomHighLevel-v0",
+    "num_envs": 2048,
+    "total_timesteps": 1000000,
+    "onnx_out": "high.onnx",
+    "learning_rate": 3e-4,
+    "num_steps": 24,
+    "gamma": 0.99,    
+    "capture_video": false,
+    "warm_start": "checkpoints/high_level_one.cleanrl_model"
+}

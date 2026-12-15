@@ -1,6 +1,6 @@
 # Tournament 1 (Vienna 4-Duck Racing): run everything inside Docker, on the CPU.
 
-GPU ?= 0
+GPU ?= 1
 IMAGE ?= $(if $(filter 1,$(GPU)),tournament1:gpu,tournament1:cpu)
 GPU_FLAGS := $(if $(filter 1,$(GPU)),--gpus all,)
 HIGH ?= high.onnx
@@ -68,6 +68,14 @@ train_low:
 
 train_high:
 	make train SCRIPT=code/custom_high.py
+
+gpu_train_low:
+	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
+	make train SCRIPT=code/custom_low_gpu.py
+	
+gpu_train_high:
+	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
+	make train SCRIPT=code/custom_high_gpu.py
 
 gpu_example_low:
 	@test "$(GPU)" = "1" || (echo "needs an NVIDIA GPU: make build GPU=1, then make gpu_example_low GPU=1" && exit 1)
