@@ -142,6 +142,14 @@ class _Course:
         self.cum = f(np.concatenate([np.zeros((4, 1)), np.cumsum(tsurf, axis=1)], axis=1))   # (4, P+1)
         self.tsurf = f(tsurf)
         self.miters = f(MITERS)
+        hw = float(course.width_m) / 2
+        left, right = pts + MITERS * hw, pts - MITERS * hw                        # PolygonLap.track_quads
+        self.quads = f(np.stack([right, np.roll(right, -1, axis=0), np.roll(left, -1, axis=0), left], axis=1))
+        nxt = np.roll(units, -1, axis=0)
+        turn = units[:, 0] * nxt[:, 1] - units[:, 1] * nxt[:, 0]
+        self.gate_r = f(hw * np.linalg.norm(np.roll(MITERS, -1, axis=0), axis=1))   # PolygonLap.gate_radius
+        self.gate_outer = f(np.where(np.abs(turn) > 1e-6, np.sign(turn), 0.0))      # PolygonLap.gate_outer
+        self.next_miters = f(np.roll(MITERS, -1, axis=0))
 
     def _lane(self, x):                       # broadcast a (4, ...) lane table to (N, 4, ...)
         return x.unsqueeze(0)
@@ -156,10 +164,10 @@ class _Course:
 
     def deviations(self, p):
         """(offtrack, lane deviation) for positions (N, 4, 2)."""
-        d = p.unsqueeze(2) - self.pts                                            # (N, 4, P, 2)
-        proj = (d * self.units).sum(-1).clamp(min=0).minimum(self.lengths)
-        near = self.pts + proj.unsqueeze(-1) * self.units
-        off = (p.unsqueeze(2) - near).norm(dim=-1).min(-1).values > self.width / 2
+        a, b = self.quads, self.quads.roll(-1, dims=1)                          # (P, 4, 2)
+        q = p[..., None, None, :]                                                # (N, 4, 1, 1, 2)
+        cr = (b[..., 0] - a[..., 0]) * (q[..., 1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (q[..., 0] - a[..., 0])
+        off = ~(((cr >= -1e-6).all(-1)) | ((cr <= 1e-6).all(-1))).any(-1)
         dl = p.unsqueeze(2) - self.targets.unsqueeze(0)                          # (N, 4, P, 2)
         lproj = (dl * self.tunit.unsqueeze(0)).sum(-1).clamp(min=0).minimum(self.tlen.unsqueeze(0))
         lnear = self.targets.unsqueeze(0) + lproj.unsqueeze(-1) * self.tunit.unsqueeze(0)
@@ -730,7 +738,10 @@ class GpuRaceEnv:
         cross = upd & (before < 0) & (after >= 0)
         frac = (-before / (after - before).clamp(min=1e-9)).unsqueeze(-1)
         crossing = self.prev_p + (p - self.prev_p) * frac
-        cross = cross & ((crossing - tend).norm(dim=-1) <= C.width / 2)
+        rel = crossing - end
+        cross = cross & (((crossing - tend).norm(dim=-1) <= C.width / 2)          # near own lane corner
+                         | (rel.norm(dim=-1) <= C.gate_r[i])                       # across the track
+                         | (C.gate_outer[i] * (rel * C.next_miters[i]).sum(-1) < 0))  # outside of a corner
         self.seg = self.seg + cross.long()
         self.finished = self.finished | (cross & (self.seg == C.P))
         route = C.route_s(p, self.seg)

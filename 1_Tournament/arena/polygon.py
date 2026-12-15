@@ -1,7 +1,10 @@
 """Ordered polygon gates and a heading controller, in MuJoCo's XY plane.
 
 The Vienna city has physical collision solids. A lap requires every gate in order and a
-forward crossing of the finish; leaving the 0.8 m ribbon ends the attempt.
+forward crossing of the finish. A corner gate counts when the duck crosses it near its own lane
+corner (within 1.2 m), anywhere across the drawn track surface, or anywhere on the outside of the
+corner. Off the 2.4 m mitered track surface the duck is offtrack: progress pauses and the offtrack
+penalty clock runs; the race goes on.
 """
 import math
 import numpy as np
@@ -33,6 +36,13 @@ def staggered_starts(race_distance_m=None):
     return starts
 
 
+def on_surface(quads, p):
+    """True if point p (2,) lies in any of the convex quads (P, 4, 2)."""
+    a, b = quads, np.roll(quads, -1, axis=1)
+    cross = (b[..., 0] - a[..., 0]) * (p[1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (p[0] - a[..., 0])
+    return bool((np.all(cross >= -1e-9, axis=1) | np.all(cross <= 1e-9, axis=1)).any())
+
+
 class PolygonLap:
     def __init__(self, course, position=(0.0, 0.0), lateral_offset=0., start_segment=0, race_distance_m=None):
         self.points = np.asarray(course.waypoints_m, dtype=float)
@@ -52,6 +62,17 @@ class PolygonLap:
         self.lateral_offset = float(lateral_offset)
         self.lane_half_width = float(TRACK.get("lane_half_width_m", 0.26))
         self.miters = MITERS
+        # The drawn track surface: one convex quad per segment with mitered corners (as rendered
+        # in vienna_terrain.CROSS). Offtrack = outside every quad.
+        hw = self.width / 2
+        left, right = self.points + MITERS * hw, self.points - MITERS * hw
+        self.track_quads = np.stack([right, np.roll(right, -1, axis=0), np.roll(left, -1, axis=0), left], axis=1)
+        # Gate i (end of segment i), in addition to the lane-relative test: the mitered half-width of the
+        # track at that vertex, and the outer side of a corner (+1/-1 for a left/right turn, 0 if straight).
+        next_units = np.roll(self.units, -1, axis=0)
+        self.gate_radius = hw * np.linalg.norm(np.roll(MITERS, -1, axis=0), axis=1)
+        turn = self.units[:, 0] * next_units[:, 1] - self.units[:, 1] * next_units[:, 0]
+        self.gate_outer = np.where(np.abs(turn) > 1e-6, np.sign(turn), 0.0)
         self.total_length = float(course.length_m if race_distance_m is None else race_distance_m)
         self.segment = int(start_segment)
         self.previous = np.asarray(position[:2], dtype=float).copy()
@@ -65,9 +86,7 @@ class PolygonLap:
 
     def update(self, position):
         p = np.asarray(position[:2], dtype=float)
-        projections = np.clip(np.sum((p - self.points) * self.units, axis=1), 0, self.lengths)
-        nearest = self.points + projections[:, None] * self.units
-        self.offtrack = bool(np.min(np.linalg.norm(p - nearest, axis=1)) > self.width / 2)
+        self.offtrack = not on_surface(self.track_quads, p)
         lane_proj = np.clip(np.sum((p - self.targets) * self.target_units, axis=1), 0, self.target_lengths)
         lane_nearest = self.targets + lane_proj[:, None] * self.target_units
         self.lane_deviation = float(np.min(np.linalg.norm(p - lane_nearest, axis=1)))
@@ -82,7 +101,10 @@ class PolygonLap:
         before, after = np.dot(self.previous - end, normal), np.dot(p - end, normal)
         if before < 0 <= after:
             crossing = self.previous + (p - self.previous) * (-before / (after - before))
-            if np.linalg.norm(crossing - self.target_ends[i]) <= self.width / 2:
+            rel = crossing - end
+            if (np.linalg.norm(crossing - self.target_ends[i]) <= self.width / 2          # near own lane corner
+                    or np.linalg.norm(rel) <= self.gate_radius[i]                         # across the track
+                    or self.gate_outer[i] * np.dot(rel, self.miters[(i + 1) % len(self.points)]) < 0):  # outside
                 self.segment += 1
                 self.finished = self.segment == len(self.points)
         if self.finished:

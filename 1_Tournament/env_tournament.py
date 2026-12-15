@@ -24,6 +24,9 @@ with their own low-level policy (the shipped base_walker.onnx cannot: teaching i
 
 Race rules (13.50 m to the finish line at x = 0, equal for every lane):
     - Out of lane (> 0.26 m from your lane centre): +1.0 s per second.
+    - Offtrack (centre off the 2.4 m track surface): +1.0 s per second, on top of the
+      out-of-lane penalty; progress pauses until the duck is back on the track.
+    - Corners: every corner has a gate across the whole track; pass them in order.
     - Contact with another duck or a building: +0.5 s per contact event
       plus +0.1 s per N*s of contact impulse.
     - Takedown: +15 s if a duck falls within 4.0 s of a contact you are blamed for.
@@ -210,7 +213,7 @@ class _Racer:
 class ViennaRace:
     """Four ducks in one shared MuJoCo world. The single code path for practice and the final.
 
-    lineup: four entries, one per lane (lane 0 = innermost start, -0.78 m), each "learner",
+    lineup: four entries, one per lane (lane 0 = -0.78 m, the outermost lane in every corner), each "learner",
             a key of BOTS, a Team(high, low), or a bare high-level callable (low = base_walker).
     learner_low: the learner's low-level policy (None = base_walker.onnx).
     practice_shove: BAD ducks deliver a scripted toppling shove to the learner on
