@@ -24,6 +24,7 @@ import torch.nn as nn
 from common import Args
 import tyro
 import t1_envs
+import onnx2torch
 
 print("PyTorch:", torch.__version__)
 print("CUDA:", torch.version.cuda)
@@ -34,6 +35,7 @@ print("Supported architectures:", torch.cuda.get_arch_list())
 from export_submission import export_policy
 from gpu_ppo import GpuPPOConfig, train_gpu_ppo
 import numpy as np
+from env_tournament import as_low_level
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -281,7 +283,13 @@ def custom_high_level_task(args: Args):
     if common.HighLevelDefaults.LOW_LEVEL is None:
         low_level = WalkerMLP.from_onnx(HERE / "checkpoints" / "base_walker.onnx")
     else:
-        low_level = WalkerMLP.from_onnx(HERE / common.HighLevelDefaults.LOW_LEVEL)
+        try:
+            low_level = WalkerMLP.from_onnx(HERE / common.HighLevelDefaults.LOW_LEVEL)
+        except ValueError:
+            low_level = onnx2torch.convert(HERE / common.HighLevelDefaults.LOW_LEVEL)
+            # low_level = as_low_level(HERE / common.HighLevelDefaults.LOW_LEVEL)
+            # low_level = low_level.act if hasattr(low_level, "act") else low_level
+            
     
     env = ActionScale(GpuRaceEnv(
         args.num_envs, 

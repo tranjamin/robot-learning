@@ -16,3 +16,4 @@ pypdf==5.1.0
 # --- our changes below this ---
 gymnasium[other] # for video rendering
 torchinfo
+onnx2torch

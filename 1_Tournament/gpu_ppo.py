@@ -95,6 +95,8 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
         try:
             base_model = torch.load(cfg.warm_start)
             # log_std.load_state_dict(base_model["actor_logstd"])
+            with torch.no_grad():
+                log_std.copy_(base_model["actor_logstd"])
             actor.load_state_dict(base_model["actor_mean"])
             critic.load_state_dict(base_model["critic"])
             print(f"Warm started algorithm from {cfg.warm_start}")
@@ -158,7 +160,7 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                     }
                 
                 if reward_fn is not None:
-                    r = reward_fn(obs, r, info, writer=writer, global_step=it*N*t, prev_obs=prev_obs, prev_info=prev_info, has_reset=has_reset)
+                    r = reward_fn(obs, r, info, writer=writer, global_step=(it-1)*N*t, prev_obs=prev_obs, prev_info=prev_info, has_reset=has_reset)
                     
                 prev_obs = obs.detach().clone()
                 prev_info = {
@@ -221,9 +223,12 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 0.5)
                     actor_opt.step()
                     
-                    kls.append(float((LPb[mb] - logp.detach()).mean()))
-            if kls and cfg.target_kl is not None and np.mean(kls) > cfg.target_kl:
-                break
+                    # kls.append(float((LPb[mb] - logp.detach()).mean()))
+                    kls.append(approx_kl.detach())
+            if kls and cfg.target_kl is not None:
+                mean_kl = torch.stack(kls).mean().item()
+                if mean_kl > cfg.target_kl:
+                    break
         steps_done = it * N * T
         rew = float(Rw.mean())
         
@@ -264,7 +269,6 @@ def train_gpu_ppo(env, actor, cfg: GpuPPOConfig, reward_fn=None, evaluate=None, 
                     on_best(Deterministic(actor, cfg.squash), score)
             if writer:
                 writer.add_scalar("charts/eval_score", score, steps_done)
-                writer.add_scalar("charts/rew_per_step", score, steps_done)
         if verbose:
             print(msg, flush=True)
             

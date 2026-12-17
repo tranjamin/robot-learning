@@ -26,10 +26,10 @@ class HighLevelDefaults():
     The default environment parameters for the high-level task
     """
     
-    LOW_LEVEL = None
+    LOW_LEVEL = "best_policies/best_low.onnx"
     LANE = "random"
     OPPONENTS = ("clean", "clean", "clean")
-    EPISODE_TIMEOUT = 100.0
+    EPISODE_TIMEOUT = 20.0
     SCALE = (1.0, 0.2, 0.2)
 
 class HighLevelObs(enum.Enum):
@@ -151,6 +151,8 @@ def low_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev_
         dinfo = dict()
         
         for k in info.keys():
+            if prev_info.get(k) is None:
+                continue
             try:
                 dinfo[k] = info[k] - prev_info[k]
             except (TypeError, NotImplementedError, ValueError):
@@ -257,6 +259,8 @@ def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev
         "adjusted_time_s" - the adjusted time of the duck, including penalties
         "rank" - what place the duck currently is in the race
         "entries" - information about all the other ducks in the race, including all of the above
+        
+    but in the gpu: dict_keys(['lane', 'progress_m', 'penalty_s', 'lane_violation_s', 'falls', 'fallen', 'takedowns', 'time_s', 'finished', 'all_falls', 'all_progress', 'all_finish_time', 'all_penalty', 'all_running', 'contacts', 'all_takedowns', 'all_contacts', 'd_penalty', 'd_lane', 'd_falls', 'd_progress', 'obs', 'caused_falls', 'rival_falls'])
     """
     
     is_gpu = isinstance(obs, torch.Tensor)
@@ -277,7 +281,11 @@ def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev
         dobs = obs - prev_obs
         dinfo = dict()
         
+        dmask = has_reset.float() if is_gpu else has_reset.astype(np.int8)
+        
         for k in info.keys():
+            if prev_info.get(k) is None:
+                continue
             try:
                 dinfo[k] = info[k] - prev_info[k]
             except (TypeError, NotImplementedError, ValueError):
@@ -289,17 +297,24 @@ def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev
                 except (TypeError, NotImplementedError, ValueError):
                     # print(f"failed to find derivative of {k}, skipping...")
                     pass
-    
+                    
     # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
     reward_components = {
-        "progress_pen": -0.0*lib.square(obs[:, HighLevelObs.PROGRESS_REM.value]),
-        # "speed_pen": -0.0*(obs[HighLevelObs.FWD_SPEED.value] - 0.5)**2,
-        "speed_pen": -5.0*(obs[:, HighLevelObs.FWD_SPEED.value] < 0.0),
-        "lat_pen": -0.5*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52)*((obs[:, HighLevelObs.LAT_ERR.value] > 0.52) | (obs[:, HighLevelObs.LAT_ERR.value] < -0.52)),
-        "yaw_pen": -0.5*lib.square(2*obs[:, HighLevelObs.YAW_ERR.value]),
-        "fallen_pen": -150.0*info["fallen"],
-        "time_pen": info["fallen"]*0 + 0.5
+        "progress_pen": -20.0*lib.square(obs[:, HighLevelObs.PROGRESS_REM.value]),
+        "speed_pen": -2*lib.square(lib.square(obs[:, HighLevelObs.FWD_SPEED.value] - 0.8)),
+        # "lat_pen": -2.5*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52)*((obs[:, HighLevelObs.LAT_ERR.value] > 0.52) | (obs[:, HighLevelObs.LAT_ERR.value] < -0.52)),
+        "lat_pen": -1.4*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52),
+        # "yaw_pen": -0.0*lib.square(2*obs[:, HighLevelObs.YAW_ERR.value]),
+        # "coupling_reward": 1.8*(2*obs[:, HighLevelObs.YAW_ERR.value]*obs[:, HighLevelObs.LAT_ERR.value]/0.52),
+        "out_of_lane_pen": -10.0*(obs[:, HighLevelObs.OUT_OF_LANE.value])
+        # "fallen_pen": -50.0*info["fallen"],
+        # "alive_reward": info["fallen"]*0 + 0.5,
+        # "finish_reward": 50*((info["status"] == "finish") if not is_gpu else (info["finished"]))
     }
+    
+    if d_possible:
+        pass
+        # reward_components["dprogress_pen"] = -0.4*dobs[:, HighLevelObs.PROGRESS_REM.value]*dmask
     
     if writer is not None:            
         BLACKLIST = [HighLevelObs.CLEAN_DIST, HighLevelObs.CLEAN_FWD, HighLevelObs.CLEAN_LEFT, HighLevelObs.RIVAL_DIST, HighLevelObs.RIVAL_FWD, HighLevelObs.RIVAL_LEFT]
@@ -316,20 +331,20 @@ def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev
             
         writer.add_scalars("!Rewards/all_contributions", {k: v[0] for k,v in reward_components.items()}, writer_step)
         
-        writer.add_scalars("!Rewards/lateral", {
-            "penalty": lib.mean(reward_components["lat_pen"]),
-            "measurement": obs[0, HighLevelObs.LAT_ERR.value]
-        }, writer_step)
+        # writer.add_scalars("!Rewards/lateral", {
+        #     "penalty": lib.mean(reward_components["lat_pen"]),
+        #     "measurement": obs[0, HighLevelObs.LAT_ERR.value]
+        # }, writer_step)
         
-        writer.add_scalars("!Rewards/yaw", {
-            "penalty": reward_components["yaw_pen"][0],
-            "measurement": obs[0, HighLevelObs.YAW_ERR.value]
-        }, writer_step)
+        # writer.add_scalars("!Rewards/yaw", {
+        #     "penalty": reward_components["yaw_pen"][0],
+        #     "measurement": obs[0, HighLevelObs.YAW_ERR.value]
+        # }, writer_step)
         
-        writer.add_scalars("!Rewards/progress", {
-            "penalty": reward_components["progress_pen"][0],
-            "measurement": obs[0, HighLevelObs.PROGRESS_REM.value]
-        }, writer_step)
+        # writer.add_scalars("!Rewards/progress", {
+        #     "penalty": reward_components["progress_pen"][0],
+        #     "measurement": obs[0, HighLevelObs.PROGRESS_REM.value]
+        # }, writer_step)
         
     if is_gpu:
         return sum(reward_components.values())

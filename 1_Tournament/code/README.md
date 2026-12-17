@@ -60,3 +60,43 @@ reward_components = {
     "capture_video": false
 }
 ```
+
+### High Level Development 1:
+
+```py
+# TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
+reward_components = {
+    "speed_pen": -3*lib.square(obs[:, HighLevelObs.FWD_SPEED.value] - 0.8),
+    "lat_pen": -5*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52),
+}
+
+if d_possible:
+    pass
+```
+
+```json
+{
+    "algorithm": "PPO",
+    "env_id": "T1/CustomHighLevel-v0",
+    "num_envs": 2048,
+    "total_timesteps": 30000000,
+    "onnx_out": "high.onnx",
+    "learning_rate": 3e-4,
+    "num_steps": 48,
+    "gamma": 0.99,    
+    "capture_video": false
+}
+```
+
+```py
+class HighLevelDefaults():
+    """
+    The default environment parameters for the high-level task
+    """
+    
+    LOW_LEVEL = "best_policies/best_low.onnx"
+    LANE = "random"
+    OPPONENTS = ("clean", "clean", "clean")
+    EPISODE_TIMEOUT = ?
+    SCALE = (1.0, 0.2, 0.2)
+```

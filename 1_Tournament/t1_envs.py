@@ -43,7 +43,7 @@ DRILL_OBS_NAMES = ["target_speed / 0.5", "fwd_speed / 0.5", "upright_z"]
 HIGH_OBS_NAMES = ["progress_rem", "lat_err", "yaw_err", "in_washboard", "in_hill", "lead_gap", "upright_z",
                   "fwd_speed", "out_of_lane", "rival_fwd", "rival_left", "rival_dist", "clean_fwd", "clean_left",
                   "clean_dist", "takedowns_norm"]
-HIGH_ACTION_NAMES = ["a0 -> vx = 0.5 + 1.0 a0 (m/s)", "a1 -> vy = 0.5 a1 (m/s)", "a2 -> wz = 2.5 a2 (rad/s)"]
+HIGH_ACTION_NAMES = ["fwd_speed -> vx = 0.5 + 1.0 fwd_speed (m/s)", "lat_speed -> vy = 0.5 lat_speed (m/s)", "turn_speed -> wz = 2.5 turn_speed (rad/s)"]
 
 
 # ------------------------------------------------------------------------------- action wrappers
