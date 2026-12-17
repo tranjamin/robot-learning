@@ -300,17 +300,47 @@ def high_level_reward(obs, info, writer=None, writer_step=0, prev_obs=None, prev
                     
     # TODO: THIS IS WHERE YOU EDIT THE COMPONENTS OF THE REWARD FUNCTION 
     reward_components = {
-        "progress_pen": -20.0*lib.square(obs[:, HighLevelObs.PROGRESS_REM.value]),
-        "speed_pen": -2*lib.square(lib.square(obs[:, HighLevelObs.FWD_SPEED.value] - 0.8)),
-        # "lat_pen": -2.5*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52)*((obs[:, HighLevelObs.LAT_ERR.value] > 0.52) | (obs[:, HighLevelObs.LAT_ERR.value] < -0.52)),
-        "lat_pen": -1.4*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52),
-        # "yaw_pen": -0.0*lib.square(2*obs[:, HighLevelObs.YAW_ERR.value]),
-        # "coupling_reward": 1.8*(2*obs[:, HighLevelObs.YAW_ERR.value]*obs[:, HighLevelObs.LAT_ERR.value]/0.52),
-        "out_of_lane_pen": -10.0*(obs[:, HighLevelObs.OUT_OF_LANE.value])
-        # "fallen_pen": -50.0*info["fallen"],
-        # "alive_reward": info["fallen"]*0 + 0.5,
-        # "finish_reward": 50*((info["status"] == "finish") if not is_gpu else (info["finished"]))
+        
+        # progress penalty: -x for every 1m remaining 
+        "progress_pen": -1.0*obs[:, HighLevelObs.PROGRESS_REM.value]*13.5,
+        
+        # speed penalty: quartic shape around target speed 0.8, penalty of 0.4x when stationary and 0.0016x when too fast
+        "speed_pen": -5.0*lib.square(lib.square(obs[:, HighLevelObs.FWD_SPEED.value] - 0.8)),
+        
+        # lateral penalty: -x penalty when at the boundary
+        "lat_pen": -0.2*lib.square(obs[:, HighLevelObs.LAT_ERR.value]/0.52),
+        
+        # out of lane penalty: -x penalty per second when out of the lane
+        "out_of_lane_pen": -3.0*(obs[:, HighLevelObs.OUT_OF_LANE.value]*5),
+        
+        # yaw penalty: -x penalty when completely perpendicular to track
+        "yaw_pen": -0.6*lib.square(2*obs[:, HighLevelObs.YAW_ERR.value]),
+        
+        # disoriented penalty: -x penalty if more than 90deg away from track direction
+        "disoriented_pen": -5*(obs[:, HighLevelObs.YAW_ERR.value] > 0.5),
+        
+        # coupling reward: -x additional penalty when moving at 90deg at lane boundary in the wrong direction
+        # +x reward when moving at 90deg at lane boundary in the right direction 
+        "coupling_reward": 2.7*(2*obs[:, HighLevelObs.YAW_ERR.value]*obs[:, HighLevelObs.LAT_ERR.value]/0.52),
+
+        # fallen penalty: -x penalty if duck falls
+        "fallen_pen": -25.0*info["fallen"],
+        
+        # finishing reward: +x reward if duck finishes
+        "finish_reward": 100*((info["status"] == "finish") if not is_gpu else (info["finished"]))
     }
+    
+    """
+    Rules:
+        operating speed of duck is 0.48m/s (28s to finish)
+        5 steps per second
+        being out of the lane costs 0.2s per step
+        
+        net reward should be negative
+        finish reward must be higher than fallen penalty, as we don't care if we fall but finish
+        
+    """
+    
     
     if d_possible:
         pass
